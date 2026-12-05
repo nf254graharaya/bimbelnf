@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APP PRESENSI BIMBEL NF • Scanner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="assets/style.css" />
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background: #f1f5f9; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 2px 12px -2px rgba(15, 23, 42, 0.05); }
+    .fade-in { animation: fadeIn 0.22s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .btn-login-anim { transition: transform 0.16s ease, box-shadow 0.2s ease; }
+    .btn-login-anim:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -4px rgba(5,150,105,0.4); }
+    .btn-login-anim:active { transform: scale(0.98); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { animation: spin 0.7s linear infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0"><i data-lucide="qr-code" class="w-5 h-5 text-emerald-200"></i></div>
+        <div class="min-w-0">
+          <h1 class="font-extrabold text-base sm:text-lg leading-tight truncate">APP PRESENSI BIMBEL NF</h1>
+          <p class="text-[11px] text-emerald-200 font-mono truncate"><span id="hdrLokasi">Bimbel NF</span> • <span id="liveClock"></span></p>
+        </div>
+      </div>
+      <a id="linkCpanel" href="#" title="Pintasan ke CPanel Admin" class="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white shrink-0 transition">
+        <i data-lucide="settings" class="w-4 h-4"></i>
+      </a>
+    </div>
+  </header>
+
+  <div id="toastBox" class="fixed top-16 right-4 z-50 hidden max-w-sm w-full card p-3.5 border-l-4 border-emerald-600 fade-in">
+    <div class="flex items-start gap-2.5"><i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"></i><div class="text-sm flex-1"><div id="toastTitle" class="font-bold text-slate-800"></div><div id="toastMsg" class="text-xs text-slate-600 mt-0.5"></div></div></div>
+  </div>
+
+  <main class="max-w-6xl w-full mx-auto p-4 flex-1">
+    <section id="pinGate" class="max-w-md mx-auto mt-2 p-4 sm:p-5 card fade-in">
+      <div class="flex justify-center mb-2"><img src="assets/logo-nf-full.webp" alt="Logo Bimbel Nurul Fikri" class="h-9 w-auto object-contain rounded-md" onerror="this.style.display='none'" /></div>
+      <h2 class="font-bold text-slate-800 text-base mb-1">PIN Pengaman Scanner (6 Digit)</h2>
+      <form id="pinForm" class="space-y-2.5 mt-2">
+        <input id="pinInput" type="password" inputmode="numeric" minlength="6" maxlength="6" placeholder="Masukkan 6 digit PIN Scanner" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-center tracking-widest" required />
+        <button id="btnPinSubmit" type="submit" class="btn-login-anim w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-2"><span>Buka Scanner QR</span></button>
+      </form>
+      <p id="pinErr" class="hidden text-xs text-rose-600 mt-2"></p>
+    </section>
+
+    <div id="mainApp" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5 mt-2 fade-in">
+      <section class="lg:col-span-7 space-y-4">
+        <div class="card p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 class="font-bold text-slate-800 text-base">Kamera Scanner QR</h2>
+            <div class="flex flex-wrap gap-1.5">
+              <select id="selectCamera" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white max-w-[160px]"><option value="">Deteksi Otomatis...</option></select>
+              <button id="btnToggleCam" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">Aktifkan Kamera</button>
+              <button id="btnFullCam" type="button" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition">Full Scanner</button>
+              <button id="btnLogout" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">Logout</button>
+            </div>
+          </div>
+          <div id="readerWrap" class="relative">
+            <button id="btnExitFull" type="button" class="hidden fixed top-4 right-4 z-[60] px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold shadow-lg">Keluar Full</button>
+            <div id="reader" class="w-full rounded-xl overflow-hidden bg-slate-900 min-h-[240px] flex items-center justify-center text-slate-400 text-sm">Klik "Aktifkan Kamera" untuk mendeteksi kamera</div>
+          </div>
+          <div id="scanAlert" class="hidden mt-3 p-3.5 rounded-xl text-sm fade-in"></div>
+        </div>
+
+        <div class="card p-4 sm:p-5 space-y-3">
+          <h3 class="font-bold text-slate-800 text-sm">Input Kehadiran &amp; Perizinan Manual (Live Search)</h3>
+          <div class="relative">
+            <input id="liveSearch" type="text" autocomplete="off" placeholder="Ketik Nama Siswa atau Nomor NF..." class="w-full rounded-xl border border-slate-300 pl-3.5 pr-9 py-2 text-sm" />
+            <button id="btnClearLive" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200 hover:bg-slate-300 text-xs font-bold">×</button>
+            <div id="liveResults" class="hidden absolute left-0 right-0 mt-1 bg-white border rounded-xl shadow-lg max-h-48 overflow-y-auto z-20"></div>
+          </div>
+          <div id="selectedInfo" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs flex flex-wrap items-center justify-between gap-2 fade-in">
+            <div><strong id="selNama"></strong> (<span id="selMeta"></span>)</div>
+            <button id="btnManualHadir" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition">Catat Kehadiran</button>
+          </div>
+          <form id="manualIzinForm" class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs pt-2 border-t">
+            <select id="manJenis" class="rounded-xl border border-slate-300 px-3 py-2 bg-white">
+              <option value="Tidak Masuk">Tidak Masuk</option><option value="Telat Masuk">Telat Masuk</option><option value="Pulang Cepat">Pulang Cepat</option>
+            </select>
+            <input id="manAlasan" type="text" placeholder="Keterangan izin manual..." class="rounded-xl border border-slate-300 px-3 py-2" required />
+            <button type="submit" class="rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 transition">Catat Perizinan Manual</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="lg:col-span-5 card p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-slate-800 text-base">Log Kehadiran</h2>
+          <div class="flex items-center gap-2">
+            <span id="badgeCountToday" class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">0</span>
+            <button id="btnRefresh" class="text-xs text-emerald-700 font-semibold hover:underline">Muat Ulang</button>
+          </div>
+        </div>
+        <div class="relative text-xs">
+          <input id="searchLog" type="text" placeholder="Cari nama / Nomor NF di log..." class="w-full rounded-xl border border-slate-300 pl-3 pr-8 py-1.5" />
+          <button id="btnClearLog" type="button" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 text-xs font-bold">×</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <input id="filterTanggal" type="date" class="rounded-xl border border-slate-300 px-2.5 py-1.5" />
+          <select id="filterKelas" class="rounded-xl border border-slate-300 px-2.5 py-1.5 bg-white"><option value="">Semua Kelas</option></select>
+        </div>
+        <button id="btnExportExcel" type="button" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition">Export Excel (.xlsx) Rekap Kehadiran</button>
+        <div id="todayList" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1 text-sm text-slate-500">Memuat...</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="bg-white border-t py-3 text-center text-xs text-slate-500">©2026 | Sistem Informasi Kehadiran Siswa | 617019</footer>
+
+  <script src="config.js"></script>
+  <script src="assets/api.js"></script>
+  <script>
+    function showToast(title, msg) {
+      const box = document.getElementById('toastBox');
+      document.getElementById('toastTitle').textContent = title; document.getElementById('toastMsg').textContent = msg;
+      box.classList.remove('hidden'); setTimeout(() => box.classList.add('hidden'), 3200);
+    }
+    function tickClock() {
+      const now = new Date();
+      document.getElementById('liveClock').textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) + ' • ' + now.toLocaleTimeString('id-ID', { hour12: false }) + ' WIB';
+    }
+    setInterval(tickClock, 1000); tickClock();
+    if (window.NF_CONFIG && window.NF_CONFIG.CPANEL_URL) document.getElementById('linkCpanel').href = window.NF_CONFIG.CPANEL_URL;
+    else document.getElementById('linkCpanel').addEventListener('click', e => { e.preventDefault(); showToast('Info Pintasan', 'Isi CPANEL_URL di config.js terlebih dahulu.'); });
+
+    let scanner = null, camActive = false, isFull = false, selectedStudent = null, lastScan = '', lastTime = 0, cachedAtt = [];
+
+    function unlockUI() { document.getElementById('pinGate').classList.add('hidden'); document.getElementById('mainApp').classList.remove('hidden'); initApp(); }
+    if (sessionStorage.getItem('nf_pin_scanner') === '1') unlockUI();
+
+    document.getElementById('pinForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = document.getElementById('btnPinSubmit'), orig = btn.innerHTML;
+      btn.disabled = true; btn.innerHTML = '<span class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full spinner"></span><span>Memverifikasi...</span>';
+      try {
+        await NFApi.call('verifyPin', { role: 'scanner', pin: document.getElementById('pinInput').value });
+        sessionStorage.setItem('nf_pin_scanner', '1'); unlockUI();
+      } catch (err) {
+        const el = document.getElementById('pinErr'); el.textContent = err.message; el.classList.remove('hidden');
+        document.getElementById('pinInput').value = '';
+      } finally { btn.disabled = false; btn.innerHTML = orig; }
+    });
+    document.getElementById('btnLogout').addEventListener('click', () => { sessionStorage.removeItem('nf_pin_scanner'); location.reload(); });
+
+    async function initApp() {
+      detectCameras();
+      try { const pub = await NFApi.call('getPublicLinks', {}); if (pub && pub.lokasi_nf) document.getElementById('hdrLokasi').textContent = pub.lokasi_nf; } catch (e) {}
+      try { const hrs = await NFApi.call('getClassHours', {}); document.getElementById('filterKelas').innerHTML = '<option value="">Semua Kelas</option>' + hrs.map(h => `<option value="${h.kelas}">${h.kelas}</option>`).join(''); } catch (e) {}
+      loadToday();
+    }
+
+    async function detectCameras() {
+      try {
+        const devices = await Html5Qrcode.getCameras();
+        const sel = document.getElementById('selectCamera');
+        if (devices && devices.length) {
+          sel.innerHTML = devices.map((d, i) => `<option value="${d.id}">${d.label || ('Kamera ' + (i + 1))}</option>`).join('');
+          const back = devices.find(d => /back|rear|environment/i.test(d.label));
+          if (back) sel.value = back.id;
+        }
+      } catch (e) {}
+    }
+
+    document.getElementById('btnToggleCam').addEventListener('click', async () => {
+      const btn = document.getElementById('btnToggleCam');
+      if (!camActive) {
+        scanner = new Html5Qrcode('reader');
+        const camId = document.getElementById('selectCamera').value;
+        await scanner.start(camId || { facingMode: 'environment' }, { fps: 12, qrbox: { width: 240, height: 240 } }, txt => processQr(txt));
+        camActive = true; btn.textContent = 'Matikan Kamera'; await detectCameras();
+      } else { await scanner.stop(); camActive = false; btn.textContent = 'Aktifkan Kamera'; }
+    });
+
+    function toggleFull(on) {
+      isFull = on;
+      const wrap = document.getElementById('readerWrap'), reader = document.getElementById('reader'), exitBtn = document.getElementById('btnExitFull');
+      if (isFull) {
+        wrap.className = 'fixed inset-0 z-50 bg-slate-950 flex flex-col justify-center p-3';
+        reader.className = 'w-full h-full rounded-xl overflow-hidden bg-slate-900 flex items-center justify-center';
+        exitBtn.classList.remove('hidden');
+        if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
+      } else {
+        wrap.className = 'relative';
+        reader.className = 'w-full rounded-xl overflow-hidden bg-slate-900 min-h-[240px] flex items-center justify-center text-slate-400 text-sm';
+        exitBtn.classList.add('hidden');
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      }
+    }
+    document.getElementById('btnFullCam').addEventListener('click', () => toggleFull(true));
+    document.getElementById('btnExitFull').addEventListener('click', () => toggleFull(false));
+
+    function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(); const o = c.createOscillator(); o.frequency.value = 920; o.connect(c.destination); o.start(); setTimeout(() => o.stop(), 120); } catch (e) {} }
+
+    async function processQr(qrText) {
+      const now = Date.now(); if (qrText === lastScan && now - lastTime < 3000) return;
+      lastScan = qrText; lastTime = now;
+      const box = document.getElementById('scanAlert');
+      try {
+        const res = await NFApi.call('scanAttendance', { qr: qrText });
+        beep();
+        box.className = 'mt-3 p-3.5 rounded-xl text-sm fade-in ' + (res.duplicate ? 'bg-amber-50 border border-amber-200 text-amber-900' : 'bg-emerald-50 border border-emerald-200 text-emerald-900');
+        box.innerHTML = `<div class="font-bold">${res.duplicate ? 'Sudah Presensi (' + res.status + ')' : res.status}</div><div>${res.student.nama} (${res.student.nomor_nf} • ${res.student.kelas})</div><div class="text-xs mt-1">WA: <strong>${res.wa_status}</strong> ${res.wa_manual_url ? `• <a href="${res.wa_manual_url}" target="_blank" class="underline font-bold text-sky-700">Kirim Manual (wa.me)</a>` : ''}</div>`;
+        box.classList.remove('hidden'); loadToday();
+        showToast('Presensi Tercatat', `${res.student.nama} (${res.status})`);
+      } catch (err) { box.className = 'mt-3 p-3.5 rounded-xl text-sm bg-rose-50 border text-rose-800'; box.textContent = err.message; box.classList.remove('hidden'); }
+    }
+
+    const searchEl = document.getElementById('liveSearch'), resEl = document.getElementById('liveResults'), btnClrLive = document.getElementById('btnClearLive');
+    searchEl.addEventListener('input', async () => {
+      const q = searchEl.value.trim(); btnClrLive.classList.toggle('hidden', !q);
+      if (!q) { resEl.classList.add('hidden'); return; }
+      const list = await NFApi.call('searchStudentsLive', { query: q });
+      resEl.innerHTML = list.map(s => `<button type="button" data-nf="${s.nomor_nf}" data-nama="${s.nama}" data-kelas="${s.kelas}" data-qr="${s.qr}" class="w-full text-left px-3 py-2 hover:bg-emerald-50 text-xs border-b">${s.nomor_nf} — <strong>${s.nama}</strong> (${s.kelas})</button>`).join('') || '<div class="p-2 text-xs text-slate-400">Tidak ditemukan</div>';
+      resEl.classList.remove('hidden');
+    });
+    btnClrLive.addEventListener('click', () => { searchEl.value = ''; selectedStudent = null; btnClrLive.classList.add('hidden'); resEl.classList.add('hidden'); document.getElementById('selectedInfo').classList.add('hidden'); });
+    resEl.addEventListener('click', e => {
+      const b = e.target.closest('button[data-nf]'); if (!b) return;
+      selectedStudent = { nomor_nf: b.dataset.nf, nama: b.dataset.nama, kelas: b.dataset.kelas, qr: b.dataset.qr };
+      document.getElementById('selNama').textContent = selectedStudent.nama;
+      document.getElementById('selMeta').textContent = `${selectedStudent.nomor_nf} • ${selectedStudent.kelas}`;
+      document.getElementById('selectedInfo').classList.remove('hidden');
+      searchEl.value = selectedStudent.nama; resEl.classList.add('hidden');
+    });
+    document.getElementById('btnManualHadir').addEventListener('click', () => { if (selectedStudent) processQr(selectedStudent.qr); });
+    document.getElementById('manualIzinForm').addEventListener('submit', async e => {
+      e.preventDefault(); if (!selectedStudent) { showToast('Pilih Siswa', 'Cari & pilih siswa terlebih dahulu.'); return; }
+      const res = await NFApi.call('submitPermission', { nomor_nf: selectedStudent.nomor_nf, jenis: document.getElementById('manJenis').value, alasan: document.getElementById('manAlasan').value, sumber: 'Operator Scanner' });
+      e.target.reset(); loadToday(); showToast('Perizinan Tercatat', `${selectedStudent.nama}`);
+      if (res.wa_manual_url) window.open(res.wa_manual_url, '_blank');
+    });
+
+    async function loadToday() {
+      const tgl = document.getElementById('filterTanggal').value, kls = document.getElementById('filterKelas').value;
+      cachedAtt = await NFApi.call('getAttendance', { tanggal: tgl, kelas: kls });
+      renderLog();
+    }
+    function renderLog() {
+      const q = (document.getElementById('searchLog').value || '').trim().toLowerCase();
+      document.getElementById('btnClearLog').classList.toggle('hidden', !q);
+      const list = cachedAtt.filter(x => !q || x.nama.toLowerCase().includes(q) || x.nomor_nf.toLowerCase().includes(q));
+      document.getElementById('badgeCountToday').textContent = `${list.length} Data`;
+      document.getElementById('todayList').innerHTML = list.slice(0, 50).map(item => `<div class="p-3 rounded-xl bg-slate-50 border flex justify-between gap-2"><div><div class="font-semibold text-slate-800">${item.nama}</div><div class="text-xs text-slate-500">${item.nomor_nf} • ${item.kelas} • ${item.tanggal} ${item.waktu}</div><div class="text-[11px] ${item.wa_status === 'Terkirim' ? 'text-emerald-700' : 'text-rose-600 font-semibold'}">WA: ${item.wa_status}</div></div><span class="px-2.5 py-0.5 h-fit rounded-full text-[11px] font-bold ${item.status === 'HADIR' ? 'bg-emerald-100 text-emerald-700' : item.status === 'TERLAMBAT' ? 'bg-amber-100 text-amber-700' : item.status === 'TELAT MASUK' ? 'bg-orange-100 text-orange-700' : 'bg-sky-100 text-sky-700'}">${item.status}</span></div>`).join('') || '<p class="text-slate-400 text-center py-6">Belum ada aktivitas.</p>';
+    }
+    document.getElementById('searchLog').addEventListener('input', renderLog);
+    document.getElementById('btnClearLog').addEventListener('click', () => { document.getElementById('searchLog').value = ''; renderLog(); });
+    document.getElementById('filterTanggal').addEventListener('change', loadToday);
+    document.getElementById('filterKelas').addEventListener('change', loadToday);
+    document.getElementById('btnRefresh').addEventListener('click', loadToday);
+    document.getElementById('btnExportExcel').addEventListener('click', () => {
+      if (!cachedAtt.length) { showToast('Data Kosong', 'Tidak ada data untuk diekspor.'); return; }
+      const ws = XLSX.utils.json_to_sheet(cachedAtt.map(r => ({ Tanggal: r.tanggal, Waktu: r.waktu, 'Nomor NF': r.nomor_nf, Nama: r.nama, Kelas: r.kelas, Status: r.status, 'Status WA': r.wa_status, Keterangan: r.keterangan })));
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Rekap_Kehadiran'); XLSX.writeFile(wb, 'Rekap_Kehadiran_Scanner.xlsx');
+      showToast('Excel Diunduh', 'File .xlsx berhasil diekspor.');
+    });
+    if (window.lucide) lucide.createIcons();
+  </script>
+</body>
+</html>

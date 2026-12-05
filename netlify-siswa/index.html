@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APP PRESENSI BIMBEL NF • Portal Siswa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="assets/style.css" />
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background: #f1f5f9; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 2px 12px -2px rgba(15, 23, 42, 0.05); }
+    .fade-in { animation: fadeIn 0.22s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .btn-login-anim { transition: transform 0.16s ease, box-shadow 0.2s ease; }
+    .btn-login-anim:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -4px rgba(5,150,105,0.4); }
+    .btn-login-anim:active { transform: scale(0.98); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { animation: spin 0.7s linear infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0"><i data-lucide="qr-code" class="w-5 h-5 text-emerald-200"></i></div>
+        <div class="min-w-0">
+          <h1 class="font-extrabold text-base sm:text-lg leading-tight truncate">APP PRESENSI BIMBEL NF</h1>
+          <p class="text-[11px] text-emerald-200 font-mono truncate"><span id="hdrLokasi">Bimbel NF</span> • <span id="liveClock"></span></p>
+        </div>
+      </div>
+      
+    </div>
+  </header>
+
+  <div id="toastBox" class="fixed top-16 right-4 z-50 hidden max-w-sm w-full card p-3.5 border-l-4 border-emerald-600 fade-in">
+    <div class="flex items-start gap-2.5"><i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"></i><div class="text-sm flex-1"><div id="toastTitle" class="font-bold text-slate-800"></div><div id="toastMsg" class="text-xs text-slate-600 mt-0.5"></div></div></div>
+  </div>
+
+  <main class="max-w-5xl w-full mx-auto p-4 flex-1">
+    <section id="loginBox" class="max-w-md mx-auto mt-2 space-y-2.5 fade-in">
+      <div class="card p-4 sm:p-5">
+        <div class="flex justify-center mb-2"><img src="assets/logo-nf-full.webp" alt="Logo Bimbel Nurul Fikri" class="h-9 w-auto object-contain rounded-md" onerror="this.style.display='none'" /></div>
+        <h2 class="font-bold text-slate-800 text-base mb-1">Login Portal Siswa</h2>
+        <form id="loginForm" class="space-y-2 text-sm mt-2">
+          <div>
+            <input id="loginNf" type="text" placeholder="Nomor NF (contoh: 254-26-12346)" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono" required />
+            <div id="nfLookupLabel" class="mt-1 text-xs px-2.5 py-1 rounded-lg bg-slate-50 border text-slate-500">Ketik Nomor NF untuk menampilkan nama siswa...</div>
+          </div>
+          <input id="loginPass" type="password" placeholder="Password" class="w-full rounded-xl border border-slate-300 px-3 py-2" required />
+          <div class="p-2.5 rounded-xl bg-slate-100 border flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-slate-700">Captcha: <strong id="capQ" class="text-sm text-emerald-800 font-mono"></strong></span>
+            <div class="flex items-center gap-1">
+              <input id="capAns" type="number" placeholder="Hasil" class="w-20 rounded-lg border px-2 py-1 text-sm text-center bg-white" required />
+              <button type="button" id="btnRefreshCap" class="p-1.5 rounded-lg bg-white border text-slate-600"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+          <button id="btnSubmitLogin" type="submit" class="btn-login-anim w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center gap-2"><span>Masuk Portal Siswa</span></button>
+        </form>
+        <p id="loginErr" class="hidden text-xs text-rose-600 mt-2"></p>
+      </div>
+      <div id="socialBar" class="flex items-center justify-center gap-2.5 py-1"></div>
+    </section>
+
+    <div id="mainSiswa" class="hidden grid grid-cols-1 md:grid-cols-12 gap-5 mt-2 fade-in">
+      <section class="md:col-span-5 card p-5">
+        <div class="flex items-start justify-between border-b border-slate-100 pb-3 mb-3 gap-2">
+          <div>
+            <div id="stNama" class="font-bold text-slate-800 text-base"></div>
+            <div id="stMeta" class="text-xs text-slate-500"></div>
+            <div id="stAsal" class="text-xs text-emerald-700 font-medium mt-0.5"></div>
+          </div>
+          <button id="btnLogout" type="button" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 transition shrink-0">Logout</button>
+        </div>
+        <h2 class="font-bold text-slate-800 mb-1 text-sm">Perizinan Hari Ini (<span id="lblToday" class="text-emerald-700"></span>)</h2>
+        <form id="izinForm" class="space-y-3 text-sm mt-2">
+          <select id="jenis" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white">
+            <option value="Tidak Masuk">Tidak Masuk</option><option value="Telat Masuk">Telat Masuk</option><option value="Pulang Cepat">Pulang Cepat</option>
+          </select>
+          <textarea id="alasan" rows="3" class="w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="Alasan lengkap..." required></textarea>
+          <button type="submit" class="btn-login-anim w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Kirim Perizinan Hari Ini</button>
+        </form>
+      </section>
+
+      <section class="md:col-span-7 card p-5 space-y-4">
+        <h2 class="font-bold text-slate-800 text-base">Rekap Kehadiran Saya</h2>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
+          <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100"><div id="cHadir" class="text-lg font-extrabold text-emerald-700">0</div>Hadir</div>
+          <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-100"><div id="cTelat" class="text-lg font-extrabold text-amber-700">0</div>Terlambat</div>
+          <div class="p-2.5 rounded-xl bg-orange-50 border border-orange-100"><div id="cIzinTelat" class="text-lg font-extrabold text-orange-700">0</div>Telat Masuk</div>
+          <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-100"><div id="cTdk" class="text-lg font-extrabold text-rose-700">0</div>Tidak Masuk</div>
+          <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-100"><div id="cPulang" class="text-lg font-extrabold text-sky-700">0</div>Pulang Cepat</div>
+        </div>
+        <div id="rekapList" class="space-y-2.5 text-sm max-h-[360px] overflow-y-auto pr-1"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="bg-white border-t py-3 text-center text-xs text-slate-500">©2026 | Sistem Informasi Kehadiran Siswa | 617019</footer>
+
+  <script src="config.js"></script>
+  <script src="assets/api.js"></script>
+  <script>
+    function showToast(title, msg) {
+      const box = document.getElementById('toastBox');
+      document.getElementById('toastTitle').textContent = title; document.getElementById('toastMsg').textContent = msg;
+      box.classList.remove('hidden'); setTimeout(() => box.classList.add('hidden'), 3200);
+    }
+    function tickClock() {
+      const now = new Date();
+      document.getElementById('liveClock').textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) + ' • ' + now.toLocaleTimeString('id-ID', { hour12: false }) + ' WIB';
+    }
+    setInterval(tickClock, 1000); tickClock();
+
+    let currentStudent = null, capA = 0, capB = 0, lookupTimer = null;
+    function genCap() { capA = Math.floor(Math.random() * 9) + 1; capB = Math.floor(Math.random() * 9) + 1; document.getElementById('capQ').textContent = `${capA} + ${capB} = ?`; document.getElementById('capAns').value = ''; }
+    genCap();
+    document.getElementById('btnRefreshCap').addEventListener('click', genCap);
+    document.getElementById('lblToday').textContent = new Date().toISOString().slice(0, 10);
+
+    (async function loadPublic() {
+      try {
+        const s = await NFApi.call('getPublicLinks', {});
+        if (s.lokasi_nf) document.getElementById('hdrLokasi').textContent = s.lokasi_nf;
+        const items = [
+          { url: s.ig, lbl: 'Instagram', cls: 'bg-pink-50 text-pink-600 hover:bg-pink-100', svg: '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2zm0 2A3.75 3.75 0 0 0 4 7.75v8.5A3.75 3.75 0 0 0 7.75 20h8.5A3.75 3.75 0 0 0 20 16.25v-8.5A3.75 3.75 0 0 0 16.25 4h-8.5zm9.25 1.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2zM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></svg>' },
+          { url: s.tiktok, lbl: 'TikTok', cls: 'bg-slate-100 text-slate-800 hover:bg-slate-200', svg: '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15.3 6.34 6.34 0 0 0 9.49 21.64a6.34 6.34 0 0 0 6.34-6.34V8.69a8.18 8.18 0 0 0 4.76 1.52V6.77a4.85 4.85 0 0 1-1-.08z"/></svg>' },
+          { url: s.youtube, lbl: 'YouTube', cls: 'bg-red-50 text-red-600 hover:bg-red-100', svg: '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2C0 8.1 0 12 0 12s0 3.9.5 5.8a3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1c.5-1.9.5-5.8.5-5.8s0-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>' },
+          { url: s.website, lbl: 'Website', cls: 'bg-sky-50 text-sky-700 hover:bg-sky-100', svg: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>' },
+          { url: s.wa, lbl: 'WhatsApp', cls: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100', svg: '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.87 9.87 0 0 0 4.74 1.2h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2z"/></svg>' }
+        ];
+        document.getElementById('socialBar').innerHTML = items.map(i => `<a href="${i.url || '#'}" target="_blank" title="${i.lbl}" class="w-10 h-10 rounded-full ${i.cls} flex items-center justify-center shadow-sm transition transform hover:-translate-y-0.5">${i.svg}</a>`).join('');
+      } catch (e) {}
+    })();
+
+    const nfInput = document.getElementById('loginNf'), lbl = document.getElementById('nfLookupLabel');
+    nfInput.addEventListener('input', () => {
+      nfInput.value = NFApi.formatNfAutoDash(nfInput.value);
+      clearTimeout(lookupTimer);
+      const val = nfInput.value.replace(/[^0-9]/g, '');
+      if (val.length < 5) { lbl.className = 'mt-1 text-xs px-2.5 py-1 rounded-lg bg-slate-50 border text-slate-500'; lbl.textContent = 'Ketik Nomor NF untuk menampilkan nama siswa...'; return; }
+      lookupTimer = setTimeout(async () => {
+        try {
+          const st = await NFApi.call('lookupStudentByNf', { nomor_nf: nfInput.value });
+          if (st) { lbl.className = 'mt-1 text-xs px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold'; lbl.textContent = `Sesuai: ${st.nama} (${st.kelas})`; }
+          else { lbl.className = 'mt-1 text-xs px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800'; lbl.textContent = 'Nomor NF belum cocok dengan data siswa'; }
+        } catch (e) {}
+      }, 220);
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const err = document.getElementById('loginErr'), btn = document.getElementById('btnSubmitLogin'), orig = btn.innerHTML;
+      if (Number(document.getElementById('capAns').value) !== capA + capB) { err.textContent = 'Captcha salah.'; err.classList.remove('hidden'); genCap(); return; }
+      btn.disabled = true; btn.innerHTML = '<span class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full spinner"></span><span>Memverifikasi...</span>';
+      try {
+        const res = await NFApi.call('loginSiswa', { nomor_nf: nfInput.value, password: document.getElementById('loginPass').value });
+        currentStudent = res.student;
+        document.getElementById('stNama').textContent = currentStudent.nama;
+        document.getElementById('stMeta').textContent = `${currentStudent.nomor_nf} • Kelas ${currentStudent.kelas}`;
+        document.getElementById('stAsal').textContent = `Asal Sekolah: ${currentStudent.asal_sekolah || '-'}`;
+        document.getElementById('loginBox').classList.add('hidden');
+        document.getElementById('mainSiswa').classList.remove('hidden');
+        
+        renderRekap(res.attendance || []);
+      } catch (ex) { err.textContent = ex.message; err.classList.remove('hidden'); genCap(); }
+      finally { btn.disabled = false; btn.innerHTML = orig; }
+    });
+
+    function renderRekap(att) {
+      document.getElementById('cHadir').textContent = att.filter(a => a.status === 'HADIR').length;
+      document.getElementById('cTelat').textContent = att.filter(a => a.status === 'TERLAMBAT').length;
+      document.getElementById('cIzinTelat').textContent = att.filter(a => a.status === 'TELAT MASUK').length;
+      document.getElementById('cTdk').textContent = att.filter(a => a.status === 'TIDAK MASUK').length;
+      document.getElementById('cPulang').textContent = att.filter(a => a.status === 'PULANG CEPAT').length;
+      document.getElementById('rekapList').innerHTML = att.map(a => `<div class="p-3 rounded-xl bg-slate-50 border flex justify-between items-center text-sm"><div><div class="font-semibold">${a.tanggal} (${a.waktu})</div><div class="text-xs text-slate-500">${a.keterangan || ''}</div></div><span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">${a.status}</span></div>`).join('') || '<p class="text-slate-400">Belum ada catatan kehadiran.</p>';
+    }
+
+    document.getElementById('izinForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      await NFApi.call('submitPermission', { nomor_nf: currentStudent.nomor_nf, jenis: document.getElementById('jenis').value, alasan: document.getElementById('alasan').value, sumber: 'Portal Siswa' });
+      e.target.reset(); showToast('Perizinan Tercatat', 'Pengajuan izin hari ini berhasil dikirim.');
+      const res = await NFApi.call('loginSiswa', { nomor_nf: currentStudent.nomor_nf, password: document.getElementById('loginPass').value });
+      renderRekap(res.attendance || []);
+    });
+    document.getElementById('btnLogout').addEventListener('click', () => location.reload());
+    if (window.lucide) lucide.createIcons();
+  </script>
+</body>
+</html>

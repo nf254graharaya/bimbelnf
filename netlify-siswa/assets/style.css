@@ -1,0 +1,21 @@
+:root {
+  --nf-primary: #059669;
+  --nf-primary-dark: #065f46;
+  --nf-accent: #0ea5e9;
+  --nf-bg: #f8fafc;
+}
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--nf-bg);
+  color: #0f172a;
+}
+.glass-card {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05);
+}
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+}

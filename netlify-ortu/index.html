@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APP PRESENSI BIMBEL NF • Portal Orang Tua</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="assets/style.css" />
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background: #f1f5f9; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 2px 12px -2px rgba(15, 23, 42, 0.05); }
+    .fade-in { animation: fadeIn 0.22s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .btn-login-anim { transition: transform 0.16s ease, box-shadow 0.2s ease; }
+    .btn-login-anim:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -4px rgba(5,150,105,0.4); }
+    .btn-login-anim:active { transform: scale(0.98); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { animation: spin 0.7s linear infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 text-white shadow-md sticky top-0 z-30 no-print">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0"><i data-lucide="qr-code" class="w-5 h-5 text-emerald-200"></i></div>
+        <div class="min-w-0">
+          <h1 class="font-extrabold text-base sm:text-lg leading-tight truncate">APP PRESENSI BIMBEL NF</h1>
+          <p class="text-[11px] text-emerald-200 font-mono truncate"><span id="hdrLokasi">Bimbel NF</span> • <span id="liveClock"></span></p>
+        </div>
+      </div>
+      
+    </div>
+  </header>
+
+  <div id="toastBox" class="fixed top-16 right-4 z-50 hidden max-w-sm w-full card p-3.5 border-l-4 border-emerald-600 fade-in">
+    <div class="flex items-start gap-2.5"><i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"></i><div class="text-sm flex-1"><div id="toastTitle" class="font-bold text-slate-800"></div><div id="toastMsg" class="text-xs text-slate-600 mt-0.5"></div></div></div>
+  </div>
+
+  <main class="max-w-6xl w-full mx-auto p-4 flex-1">
+    <section id="ortuLogin" class="max-w-md mx-auto mt-2 space-y-2.5 fade-in">
+      <div class="card p-4 sm:p-5">
+        <div class="flex justify-center mb-2"><img src="assets/logo-nf-full.webp" alt="Logo Bimbel Nurul Fikri" class="h-9 w-auto object-contain rounded-md" onerror="this.style.display='none'" /></div>
+        <h2 class="font-bold text-slate-800 text-base mb-1">Login Portal Orang Tua</h2>
+        <form id="ortuForm" class="space-y-2 text-sm mt-2">
+          <div class="relative">
+            <input id="liveSearch" type="text" placeholder="Ketik nama siswa..." autocomplete="off" class="w-full rounded-xl border border-slate-300 pl-3 pr-8 py-2" required />
+            <button id="btnClear" type="button" class="hidden absolute right-2 top-2 w-6 h-6 rounded-full bg-slate-200 hover:bg-slate-300 text-xs font-bold">×</button>
+            <div id="liveResults" class="hidden absolute left-0 right-0 mt-1 bg-white border rounded-xl shadow-lg max-h-48 overflow-y-auto z-20"></div>
+          </div>
+          <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-50 border text-xs"><span>Validasi Pilihan Siswa:</span><strong id="matchBadge" class="text-slate-400">Belum Sesuai</strong></div>
+          <input id="pin4" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (4 digit akhir Nomor WA)" class="w-full rounded-xl border border-slate-300 px-3 py-2" required />
+          <button id="btnSubmitOrtu" type="submit" class="btn-login-anim w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center gap-2"><span>Pantau Kehadiran Ananda</span></button>
+        </form>
+        <p id="ortuErr" class="hidden text-xs text-rose-600 mt-2"></p>
+      </div>
+      <div id="socialBar" class="flex items-center justify-center gap-2.5 py-1"></div>
+    </section>
+
+    <section id="reportBox" class="hidden space-y-5 mt-2 fade-in">
+      <div class="card p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div id="repLokasi" class="text-xs font-bold text-emerald-700 uppercase tracking-wide"></div>
+          <h3 id="repNama" class="font-bold text-lg text-slate-800"></h3>
+          <p id="repMeta" class="text-xs text-slate-500"></p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <span id="ortuStatusToday" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">Belum Presensi</span>
+          <button id="btnOpenUbahWa" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">Ubah Nomor WA Notifikasi</button>
+          <button id="btnLogout" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">Logout</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 space-y-4">
+          <div class="card p-5 grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-[11px]">
+            <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100"><div id="cntHadir" class="text-lg font-extrabold text-emerald-700">0</div>Hadir</div>
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-100"><div id="cntTelat" class="text-lg font-extrabold text-amber-700">0</div>Terlambat</div>
+            <div class="p-2.5 rounded-xl bg-orange-50 border border-orange-100"><div id="cntIzinTelat" class="text-lg font-extrabold text-orange-700">0</div>Telat Masuk</div>
+            <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-100"><div id="cntTdk" class="text-lg font-extrabold text-rose-700">0</div>Tdk Masuk</div>
+            <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-100"><div id="cntPulang" class="text-lg font-extrabold text-sky-700">0</div>Pulang</div>
+          </div>
+
+          <div class="card p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h4 class="font-bold text-slate-800 text-sm">Grafik Kehadiran</h4>
+              <select id="ortuSemesterSelect" class="rounded-xl border border-slate-300 px-2.5 py-1 text-xs bg-white font-semibold text-slate-700">
+                <option value="ganjil">Semester Ganjil (Jul–Des)</option>
+                <option value="genap">Semester Genap (Jan–Jun)</option>
+              </select>
+            </div>
+            <div class="relative h-56"><canvas id="chartOrtu"></canvas></div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 card p-5">
+          <h4 class="font-bold text-slate-800 text-base mb-3">Rekap &amp; Log Kehadiran Ananda</h4>
+          <div id="repPresensi" class="space-y-2.5 max-h-[460px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="modalUbahWa" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-xl fade-in">
+      <div class="flex justify-between items-center border-b pb-2"><h3 class="font-bold text-slate-800">Ubah Nomor WA Notifikasi</h3><button id="btnCloseWa" type="button" class="font-bold text-slate-400">✕</button></div>
+      <form id="formUbahWa" class="space-y-3 text-sm">
+        <input id="inputNewWa" type="text" placeholder="0812..." class="w-full rounded-xl border px-3 py-2" required />
+        <button type="submit" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Simpan Nomor WA</button>
+      </form>
+    </div>
+  </div>
+
+  <footer class="bg-white border-t py-3 text-center text-xs text-slate-500">©2026 | Sistem Informasi Kehadiran Siswa | 617019</footer>
+
+  <script src="config.js"></script>
+  <script src="assets/api.js"></script>
+  <script>
+    function showToast(title, msg) {
+      const box = document.getElementById('toastBox');
+      document.getElementById('toastTitle').textContent = title; document.getElementById('toastMsg').textContent = msg;
+      box.classList.remove('hidden'); setTimeout(() => box.classList.add('hidden'), 3200);
+    }
+    function tickClock() {
+      const now = new Date();
+      document.getElementById('liveClock').textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) + ' • ' + now.toLocaleTimeString('id-ID', { hour12: false }) + ' WIB';
+    }
+    setInterval(tickClock, 1000); tickClock();
+
+    let selectedQr = '', lastReport = null, ortuChart = null;
+    const semSel = document.getElementById('ortuSemesterSelect');
+    semSel.value = (new Date().getMonth() + 1) <= 6 ? 'genap' : 'ganjil';
+
+    (async function loadPublic() {
+      try {
+        const s = await NFApi.call('getPublicLinks', {});
+        if (s.lokasi_nf) document.getElementById('hdrLokasi').textContent = s.lokasi_nf;
+        const items = [
+          { url: s.ig, lbl: 'Instagram', cls: 'bg-pink-50 text-pink-600 hover:bg-pink-100', svg: '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2zm0 2A3.75 3.75 0 0 0 4 7.75v8.5A3.75 3.75 0 0 0 7.75 20h8.5A3.75 3.75 0 0 0 20 16.25v-8.5A3.75 3.75 0 0 0 16.25 4h-8.5zm9.25 1.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2zM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></svg>' },
+          { url: s.tiktok, lbl: 'TikTok', cls: 'bg-slate-100 text-slate-800 hover:bg-slate-200', svg: '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15.3 6.34 6.34 0 0 0 9.49 21.64a6.34 6.34 0 0 0 6.34-6.34V8.69a8.18 8.18 0 0 0 4.76 1.52V6.77a4.85 4.85 0 0 1-1-.08z"/></svg>' },
+          { url: s.youtube, lbl: 'YouTube', cls: 'bg-red-50 text-red-600 hover:bg-red-100', svg: '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2C0 8.1 0 12 0 12s0 3.9.5 5.8a3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1c.5-1.9.5-5.8.5-5.8s0-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>' },
+          { url: s.website, lbl: 'Website', cls: 'bg-sky-50 text-sky-700 hover:bg-sky-100', svg: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>' },
+          { url: s.wa, lbl: 'WhatsApp', cls: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100', svg: '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.87 9.87 0 0 0 4.74 1.2h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2z"/></svg>' }
+        ];
+        document.getElementById('socialBar').innerHTML = items.map(i => `<a href="${i.url || '#'}" target="_blank" title="${i.lbl}" class="w-10 h-10 rounded-full ${i.cls} flex items-center justify-center shadow-sm transition transform hover:-translate-y-0.5">${i.svg}</a>`).join('');
+      } catch (e) {}
+    })();
+
+    const searchEl = document.getElementById('liveSearch'), resEl = document.getElementById('liveResults'), badge = document.getElementById('matchBadge'), btnClr = document.getElementById('btnClear');
+    searchEl.addEventListener('input', async () => {
+      selectedQr = ''; badge.textContent = 'Tidak Sesuai'; badge.className = 'text-rose-600';
+      const q = searchEl.value.trim(); btnClr.classList.toggle('hidden', !q);
+      if (!q) { resEl.classList.add('hidden'); return; }
+      const list = await NFApi.call('searchStudentsLive', { query: q });
+      resEl.innerHTML = list.map(s => `<button type="button" data-qr="${s.qr}" class="w-full text-left px-3 py-2 hover:bg-emerald-50 text-xs border-b"><strong>${s.nama}</strong> (${s.kelas})</button>`).join('') || '<div class="p-2 text-xs text-slate-400">Tidak ditemukan</div>';
+      resEl.classList.remove('hidden');
+    });
+    btnClr.addEventListener('click', () => { searchEl.value = ''; selectedQr = ''; btnClr.classList.add('hidden'); resEl.classList.add('hidden'); badge.textContent = 'Belum Sesuai'; badge.className = 'text-slate-400'; });
+    resEl.addEventListener('click', e => { const b = e.target.closest('button[data-qr]'); if (!b) return; selectedQr = b.dataset.qr; searchEl.value = b.dataset.qr; resEl.classList.add('hidden'); badge.textContent = 'Sesuai'; badge.className = 'text-emerald-700'; });
+
+    function getStatusBadgeClass(st) {
+      const s = String(st || '').toUpperCase();
+      if (s === 'HADIR') return 'bg-emerald-100 text-emerald-700';
+      if (s === 'TERLAMBAT') return 'bg-amber-100 text-amber-700';
+      if (s === 'TELAT MASUK') return 'bg-orange-100 text-orange-700';
+      if (s === 'TIDAK MASUK') return 'bg-rose-100 text-rose-700';
+      if (s === 'PULANG CEPAT') return 'bg-sky-100 text-sky-700';
+      return 'bg-slate-100 text-slate-600';
+    }
+    function renderReport() {
+      if (!lastReport) return;
+      const sem = semSel.value, year = new Date().toISOString().slice(0, 4), today = new Date().toISOString().slice(0, 10);
+      const months = sem === 'genap'
+        ? [{ m: '01', l: 'Jan' }, { m: '02', l: 'Feb' }, { m: '03', l: 'Mar' }, { m: '04', l: 'Apr' }, { m: '05', l: 'Mei' }, { m: '06', l: 'Jun' }]
+        : [{ m: '07', l: 'Jul' }, { m: '08', l: 'Agu' }, { m: '09', l: 'Sep' }, { m: '10', l: 'Okt' }, { m: '11', l: 'Nov' }, { m: '12', l: 'Des' }];
+      const codes = months.map(x => `${year}-${x.m}`);
+      const semAtt = lastReport.attendance.filter(a => codes.includes(String(a.tanggal).slice(0, 7)));
+      const todayRec = lastReport.attendance.find(a => a.tanggal === today);
+
+      const stBadge = document.getElementById('ortuStatusToday');
+      stBadge.textContent = todayRec ? `${todayRec.status} (${todayRec.waktu})` : 'Belum Presensi';
+      stBadge.className = 'px-3 py-1 rounded-full text-xs font-bold ' + getStatusBadgeClass(todayRec ? todayRec.status : '');
+      document.getElementById('repLokasi').textContent = lastReport.lokasi_nf || 'Bimbel NF';
+      document.getElementById('repNama').textContent = lastReport.student.nama;
+      document.getElementById('repMeta').textContent = `${lastReport.student.nomor_nf} • Kelas ${lastReport.student.kelas} • Asal: ${lastReport.student.asal_sekolah || '-'} • WA: ${lastReport.student.no_wa}`;
+      document.getElementById('cntHadir').textContent = semAtt.filter(a => a.status === 'HADIR').length;
+      document.getElementById('cntTelat').textContent = semAtt.filter(a => a.status === 'TERLAMBAT').length;
+      document.getElementById('cntIzinTelat').textContent = semAtt.filter(a => a.status === 'TELAT MASUK').length;
+      document.getElementById('cntTdk').textContent = semAtt.filter(a => a.status === 'TIDAK MASUK').length;
+      document.getElementById('cntPulang').textContent = semAtt.filter(a => a.status === 'PULANG CEPAT').length;
+      document.getElementById('repPresensi').innerHTML = semAtt.map(a => `<div class="p-3 rounded-xl bg-slate-50 border flex justify-between items-center text-sm"><div><div class="font-semibold">${a.tanggal} (${a.waktu})</div><div class="text-xs text-slate-500">${a.keterangan || ''}</div></div><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${getStatusBadgeClass(a.status)}">${a.status}</span></div>`).join('') || '<p class="text-sm text-slate-400">Belum ada catatan pada semester ini.</p>';
+
+      const ctx = document.getElementById('chartOrtu').getContext('2d');
+      if (ortuChart) ortuChart.destroy();
+      ortuChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: months.map(x => x.l),
+          datasets: [
+            { label: 'Hadir', data: codes.map(ym => semAtt.filter(a => String(a.tanggal).startsWith(ym) && a.status === 'HADIR').length), backgroundColor: '#059669', borderRadius: 6 },
+            { label: 'Terlambat', data: codes.map(ym => semAtt.filter(a => String(a.tanggal).startsWith(ym) && a.status === 'TERLAMBAT').length), backgroundColor: '#f59e0b', borderRadius: 6 },
+            { label: 'Izin', data: codes.map(ym => semAtt.filter(a => String(a.tanggal).startsWith(ym) && ['TELAT MASUK', 'TIDAK MASUK', 'PULANG CEPAT'].includes(a.status)).length), backgroundColor: '#0ea5e9', borderRadius: 6 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }, plugins: { legend: { position: 'bottom' } } }
+      });
+    }
+
+    semSel.addEventListener('change', renderReport);
+    document.getElementById('ortuForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = document.getElementById('btnSubmitOrtu'), orig = btn.innerHTML;
+      btn.disabled = true; btn.innerHTML = '<span class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full spinner"></span><span>Memverifikasi...</span>';
+      try {
+        lastReport = await NFApi.call('loginOrtu', { qr: selectedQr || searchEl.value, pin4: document.getElementById('pin4').value });
+        document.getElementById('ortuLogin').classList.add('hidden');
+        document.getElementById('reportBox').classList.remove('hidden');
+        
+        renderReport();
+      } catch (err) {
+        const el = document.getElementById('ortuErr'); el.textContent = err.message; el.classList.remove('hidden');
+        document.getElementById('pin4').value = ''; document.getElementById('pin4').focus();
+      } finally { btn.disabled = false; btn.innerHTML = orig; }
+    });
+
+    document.getElementById('btnOpenUbahWa').addEventListener('click', () => { document.getElementById('inputNewWa').value = lastReport.student.no_wa; document.getElementById('modalUbahWa').classList.remove('hidden'); });
+    document.getElementById('btnCloseWa').addEventListener('click', () => document.getElementById('modalUbahWa').classList.add('hidden'));
+    document.getElementById('formUbahWa').addEventListener('submit', async e => {
+      e.preventDefault();
+      const nw = document.getElementById('inputNewWa').value.trim();
+      await NFApi.call('updateParentWa', { nomor_nf: lastReport.student.nomor_nf, no_wa: nw });
+      lastReport.student.no_wa = nw; document.getElementById('modalUbahWa').classList.add('hidden'); renderReport();
+      showToast('Nomor WA Diperbarui', nw);
+    });
+    document.getElementById('btnLogout').addEventListener('click', () => location.reload());
+    if (window.lucide) lucide.createIcons();
+  </script>
+</body>
+</html>
