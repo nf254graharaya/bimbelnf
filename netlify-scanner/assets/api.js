@@ -163,7 +163,7 @@
         const batasInfo = lateText ? `Batas: ${batas}, ${lateText}` : `Batas: ${batas}`;
         const ket = p.keterangan || (isIzinUpdate ? `Sudah izin ${dup.status}, scan tiba pukul ${nowTime.slice(0, 5)} WIB (${batasInfo})` : `Scan masuk pukul ${nowTime.slice(0, 5)} WIB (${batasInfo})`);
         const msg = buildWaMessage(st, status, isHadir ? '✅' : '⚠️', formatTanggalIndo(new Date()), nowTime, ket);
-        const rec = { id: 'PRS-' + Date.now(), tanggal: today, waktu: nowTime, nomor_nf: st.nomor_nf, nama: st.nama, kelas: st.kelas, status, wa_status: 'Terkirim (Simulasi)', keterangan: ket };
+        const rec = { id: 'PRS-' + Date.now(), tanggal: today, waktu: nowTime, nomor_nf: st.nomor_nf, nama: st.nama, kelas: st.kelas, status, wa_status: 'Tidak Terkirim', keterangan: ket };
         if (isIzinUpdate) attendance[dupIdx] = rec; else attendance.unshift(rec);
         waLogs.unshift({ timestamp: `${today} ${nowTime}`, phone: st.no_wa, nama: st.nama, jenis: status, pesan: msg, http_code: '200 (Demo)', respon: 'OK' });
         setStore('attendance', attendance); setStore('wa_logs', waLogs);
@@ -179,7 +179,7 @@
         const msg = buildWaMessage(st, jenis, emoji, formatTanggalIndo(new Date()), nowTime, ket);
         const rec = { id_izin: 'IZN-' + Date.now(), timestamp: `${today} ${nowTime}`, tanggal: today, nomor_nf: st.nomor_nf, nama: st.nama, kelas: st.kelas, jenis: p.jenis, alasan: p.alasan, sumber: p.sumber || 'Siswa' };
         permissions.unshift(rec);
-        attendance.unshift({ id: 'PRS-' + Date.now(), tanggal: today, waktu: nowTime, nomor_nf: st.nomor_nf, nama: st.nama, kelas: st.kelas, status: jenis, wa_status: 'Terkirim (Simulasi)', keterangan: ket });
+        attendance.unshift({ id: 'PRS-' + Date.now(), tanggal: today, waktu: nowTime, nomor_nf: st.nomor_nf, nama: st.nama, kelas: st.kelas, status: jenis, wa_status: 'Tidak Terkirim', keterangan: ket });
         waLogs.unshift({ timestamp: `${today} ${nowTime}`, phone: st.no_wa, nama: st.nama, jenis, pesan: msg, http_code: '200 (Demo)', respon: 'OK' });
         setStore('permissions', permissions); setStore('attendance', attendance); setStore('wa_logs', waLogs);
         return { ...rec, wa_preview: msg };
