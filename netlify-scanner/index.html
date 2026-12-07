@@ -184,6 +184,7 @@ let lastScan = '';
 let lastTime = 0;
 let cachedAtt = [];
 let isProcessingQr = false;
+let scanLock = false;
 
 // UNLOCK APLIKASI
 function unlockUI() {
@@ -309,12 +310,13 @@ document.getElementById('btnToggleCam').addEventListener('click', async () => {
       verbose: false
     });
 
+    // Prioritaskan kamera belakang
     const cameraConfig = camId
       ? camId
       : { facingMode: 'environment' };
 
     const config = {
-      fps: 20,
+      fps: 15,
 
       qrbox: (width, height) => {
         const size = Math.min(
@@ -340,18 +342,31 @@ document.getElementById('btnToggleCam').addEventListener('click', async () => {
     );
 
     camActive = true;
+    scanLock = false;
+
+    // Coba aktifkan autofocus
+    try {
+      await scanner.applyVideoConstraints({
+        focusMode: 'continuous'
+      });
+    } catch (focusError) {
+      console.log(
+        'Autofocus tidak didukung perangkat:',
+        focusError
+      );
+    }
+
     btn.textContent = 'Matikan Kamera';
 
     await detectCameras();
 
     showToast(
       'Kamera Aktif',
-      'Scanner siap membaca QR siswa.'
+      'Kamera belakang dan autofocus siap. Arahkan QR siswa.'
     );
 
   } catch (err) {
     camActive = false;
-
     btn.textContent = 'Aktifkan Kamera';
 
     showToast(
@@ -371,6 +386,7 @@ document.getElementById('btnToggleCam').addEventListener('click', async () => {
     btn.disabled = false;
   }
 });
+
 
 // MATIKAN KAMERA
 async function stopCamera() {
@@ -439,30 +455,62 @@ document.addEventListener('fullscreenchange', () => {
   }
 });
 
-// BUNYI SCAN
+
+// BUNYI SCAN - DUA KALI BEEP
 function beep() {
   try {
-    const audio = new (
-      window.AudioContext || window.webkitAudioContext
-    )();
+    const AudioContext =
+      window.AudioContext || window.webkitAudioContext;
 
-    const oscillator = audio.createOscillator();
-    oscillator.frequency.value = 920;
-    oscillator.connect(audio.destination);
-    oscillator.start();
+    const audio = new AudioContext();
 
+    if (audio.state === 'suspended') {
+      audio.resume();
+    }
+
+    const beepSound = (frequency, startTime, duration) => {
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+
+      oscillator.type = 'sine';
+      oscillator.frequency.value = frequency;
+
+      gain.gain.setValueAtTime(0.35, startTime);
+      gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        startTime + duration
+      );
+
+      oscillator.connect(gain);
+      gain.connect(audio.destination);
+
+      oscillator.start(startTime);
+      oscillator.stop(startTime + duration);
+    };
+
+    const now = audio.currentTime;
+
+    // Beep pertama
+    beepSound(1200, now, 0.12);
+
+    // Beep kedua
+    beepSound(1500, now + 0.20, 0.12);
+
+    // Tutup AudioContext setelah bunyi selesai
     setTimeout(() => {
-      oscillator.stop();
       audio.close();
-    }, 120);
+    }, 500);
 
-  } catch (e) {}
+  } catch (error) {
+    console.warn('Audio beep tidak tersedia:', error);
+  }
 }
 
 // PROSES QR
 async function processQr(qrText) {
 
-  if (isProcessingQr) return;
+  // Kunci scanner agar QR tidak diproses berulang
+  if (isProcessingQr || scanLock) return;
 
   const now = Date.now();
 
@@ -471,12 +519,19 @@ async function processQr(qrText) {
   }
 
   isProcessingQr = true;
+  scanLock = true;
+
   lastScan = qrText;
   lastTime = now;
 
   const box = document.getElementById('scanAlert');
 
   try {
+    // Hentikan sementara pembacaan QR
+    if (scanner && camActive) {
+      await scanner.pause(true);
+    }
+
     const res = await NFApi.call('scanAttendance', {
       qr: qrText
     });
@@ -501,7 +556,9 @@ async function processQr(qrText) {
 
     box.innerHTML = `
       <div class="font-bold">
-        ${res.duplicate ? 'Sudah Presensi (' + res.status + ')' : res.status}
+        ${res.duplicate
+          ? 'Sudah Presensi (' + res.status + ')'
+          : res.status}
       </div>
 
       <div>
@@ -535,7 +592,7 @@ async function processQr(qrText) {
     loadToday();
 
     showToast(
-      'Presensi Tercatat',
+      res.duplicate ? 'Sudah Presensi' : 'Presensi Tercatat',
       `${res.student.nama} (${res.status})`
     );
 
@@ -547,7 +604,21 @@ async function processQr(qrText) {
     box.classList.remove('hidden');
 
   } finally {
-    isProcessingQr = false;
+
+    // Beri jeda 1,8 detik sebelum scanner aktif kembali
+    setTimeout(async () => {
+      isProcessingQr = false;
+      scanLock = false;
+
+      if (scanner && camActive) {
+        try {
+          await scanner.resume();
+        } catch (err) {
+          console.warn('Scanner gagal dilanjutkan:', err);
+        }
+      }
+
+    }, 1800);
   }
 }
 
