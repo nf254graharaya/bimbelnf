@@ -13,16 +13,56 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="stylesheet" href="assets/style.css" />
   <style>
-    body { font-family: 'Inter', system-ui, sans-serif; background: #f1f5f9; }
-    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 2px 12px -2px rgba(15, 23, 42, 0.05); }
-    .fade-in { animation: fadeIn 0.22s ease-out; }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-    .btn-login-anim { transition: transform 0.16s ease, box-shadow 0.2s ease; }
-    .btn-login-anim:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -4px rgba(5,150,105,0.4); }
-    .btn-login-anim:active { transform: scale(0.98); }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .spinner { animation: spin 0.7s linear infinite; }
-  </style>
+    body { font-family: 'Inter', system-ui, sans-serif; background: #f1f5f9;}
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 2px 12px -2px rgba(15,23,42,.05);}
+    .fade-in { animation: fadeIn .22s ease-out;}
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }}
+    @keyframes spin { to { transform: rotate(360deg); }}
+    .spinner { animation: spin .7s linear infinite;}
+    .btn-login-anim {transition: transform .16s ease, box-shadow .2s ease;}
+    .btn-login-anim:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -4px rgba(5,150,105,.4);}
+    .btn-login-anim:active { transform: scale(.98);}
+    /* SCANNER */
+    #reader {
+      width: 100% !important; min-height: 300px; background: #0f172a; border: none !important; border-radius: 14px; overflow: hidden; position: relative;
+    }
+    
+    #reader video { width: 100% !important; max-width: 100% !important; object-fit: cover; border-radius: 12px;
+    }
+    
+    #reader img { max-width: 100%;
+    }
+    
+    #reader canvas { max-width: 100%;
+    }
+    
+    #reader__scan_region { width: 100%; min-height: 240px;
+    }
+    
+    #reader__dashboard { padding: 8px !important;
+    }
+    
+    #reader__dashboard_section_csr span { color: white;
+    }
+    
+    /* FULL SCREEN */
+    #readerWrap.scanner-full { position: fixed !important; inset: 0 !important; width: 100vw; height: 100dvh; z-index: 9999; background: #020617; padding: 12px; display: flex; align-items: center; justify-content: center;
+    }
+    
+    #readerWrap.scanner-full #reader { width: 100% !important; height: 100%; max-width: 900px;  min-height: 0; display: flex; align-items: center; justify-content: center;
+    }
+    
+    #readerWrap.scanner-full #reader video { max-height: 100%; object-fit: contain;
+    }
+    
+    @media(max-width:640px) {
+      #reader { min-height: 320px;  }
+      #reader video { min-height: 300px; }
+      #readerWrap.scanner-full { padding: 6px; }
+    }
+
+</style>
 </head>
 <body class="min-h-screen flex flex-col">
   <header class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 text-white shadow-md sticky top-0 z-30">
@@ -135,88 +175,381 @@
     if (window.NF_CONFIG && window.NF_CONFIG.CPANEL_URL) document.getElementById('linkCpanel').href = window.NF_CONFIG.CPANEL_URL;
     else document.getElementById('linkCpanel').addEventListener('click', e => { e.preventDefault(); showToast('Info Pintasan', 'Isi CPANEL_URL di config.js terlebih dahulu.'); });
 
-    let scanner = null, camActive = false, isFull = false, selectedStudent = null, lastScan = '', lastTime = 0, cachedAtt = [];
+    
+let scanner = null;
+let camActive = false;
+let isFull = false;
+let selectedStudent = null;
+let lastScan = '';
+let lastTime = 0;
+let cachedAtt = [];
+let isProcessingQr = false;
 
-    function unlockUI() { document.getElementById('pinGate').classList.add('hidden'); document.getElementById('mainApp').classList.remove('hidden'); initApp(); }
-    if (sessionStorage.getItem('nf_pin_scanner') === '1') unlockUI();
+// UNLOCK APLIKASI
+function unlockUI() {
+  document.getElementById('pinGate').classList.add('hidden');
+  document.getElementById('mainApp').classList.remove('hidden');
+  initApp();
+}
 
-    document.getElementById('pinForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      const btn = document.getElementById('btnPinSubmit'), orig = btn.innerHTML;
-      btn.disabled = true; btn.innerHTML = '<span class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full spinner"></span><span>Memverifikasi...</span>';
-      try {
-        await NFApi.call('verifyPin', { role: 'scanner', pin: document.getElementById('pinInput').value });
-        sessionStorage.setItem('nf_pin_scanner', '1'); unlockUI();
-      } catch (err) {
-        const el = document.getElementById('pinErr'); el.textContent = err.message; el.classList.remove('hidden');
-        document.getElementById('pinInput').value = '';
-      } finally { btn.disabled = false; btn.innerHTML = orig; }
-    });
-    document.getElementById('btnLogout').addEventListener('click', () => { sessionStorage.removeItem('nf_pin_scanner'); location.reload(); });
+if (sessionStorage.getItem('nf_pin_scanner') === '1') {
+  unlockUI();
+}
 
-    async function initApp() {
-      detectCameras();
-      try { const pub = await NFApi.call('getPublicLinks', {}); if (pub && pub.lokasi_nf) document.getElementById('hdrLokasi').textContent = pub.lokasi_nf; } catch (e) {}
-      try { const hrs = await NFApi.call('getClassHours', {}); document.getElementById('filterKelas').innerHTML = '<option value="">Semua Kelas</option>' + hrs.map(h => `<option value="${h.kelas}">${h.kelas}</option>`).join(''); } catch (e) {}
-      loadToday();
-    }
+// LOGIN PIN
+document.getElementById('pinForm').addEventListener('submit', async e => {
+  e.preventDefault();
 
-    async function detectCameras() {
-      try {
-        const devices = await Html5Qrcode.getCameras();
-        const sel = document.getElementById('selectCamera');
-        if (devices && devices.length) {
-          sel.innerHTML = devices.map((d, i) => `<option value="${d.id}">${d.label || ('Kamera ' + (i + 1))}</option>`).join('');
-          const back = devices.find(d => /back|rear|environment/i.test(d.label));
-          if (back) sel.value = back.id;
-        }
-      } catch (e) {}
-    }
+  const btn = document.getElementById('btnPinSubmit');
+  const orig = btn.innerHTML;
 
-    document.getElementById('btnToggleCam').addEventListener('click', async () => {
-      const btn = document.getElementById('btnToggleCam');
-      if (!camActive) {
-        scanner = new Html5Qrcode('reader');
-        const camId = document.getElementById('selectCamera').value;
-        await scanner.start(camId || { facingMode: 'environment' }, { fps: 12, qrbox: { width: 240, height: 240 } }, txt => processQr(txt));
-        camActive = true; btn.textContent = 'Matikan Kamera'; await detectCameras();
-      } else { await scanner.stop(); camActive = false; btn.textContent = 'Aktifkan Kamera'; }
+  btn.disabled = true;
+  btn.innerHTML = 'Memverifikasi...';
+
+  try {
+    await NFApi.call('verifyPin', {
+      role: 'scanner',
+      pin: document.getElementById('pinInput').value
     });
 
-    function toggleFull(on) {
-      isFull = on;
-      const wrap = document.getElementById('readerWrap'), reader = document.getElementById('reader'), exitBtn = document.getElementById('btnExitFull');
-      if (isFull) {
-        wrap.className = 'fixed inset-0 z-50 bg-slate-950 flex flex-col justify-center p-3';
-        reader.className = 'w-full h-full rounded-xl overflow-hidden bg-slate-900 flex items-center justify-center';
-        exitBtn.classList.remove('hidden');
-        if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
-      } else {
-        wrap.className = 'relative';
-        reader.className = 'w-full rounded-xl overflow-hidden bg-slate-900 min-h-[240px] flex items-center justify-center text-slate-400 text-sm';
-        exitBtn.classList.add('hidden');
-        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    sessionStorage.setItem('nf_pin_scanner', '1');
+    unlockUI();
+
+  } catch (err) {
+    const el = document.getElementById('pinErr');
+    el.textContent = err.message;
+    el.classList.remove('hidden');
+
+    document.getElementById('pinInput').value = '';
+
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = orig;
+  }
+});
+
+// LOGOUT
+document.getElementById('btnLogout').addEventListener('click', async () => {
+  await stopCamera();
+
+  sessionStorage.removeItem('nf_pin_scanner');
+  location.reload();
+});
+
+// INISIALISASI
+async function initApp() {
+  detectCameras();
+
+  try {
+    const pub = await NFApi.call('getPublicLinks', {});
+
+    if (pub && pub.lokasi_nf) {
+      document.getElementById('hdrLokasi').textContent =
+        pub.lokasi_nf;
+    }
+  } catch (e) {}
+
+  try {
+    const hrs = await NFApi.call('getClassHours', {});
+
+    document.getElementById('filterKelas').innerHTML =
+      '<option value="">Semua Kelas</option>' +
+      hrs.map(h =>
+        `<option value="${h.kelas}">${h.kelas}</option>`
+      ).join('');
+
+  } catch (e) {}
+
+  loadToday();
+}
+
+// DETEKSI KAMERA
+async function detectCameras() {
+  try {
+    const devices = await Html5Qrcode.getCameras();
+    const sel = document.getElementById('selectCamera');
+
+    if (devices && devices.length) {
+      sel.innerHTML = devices.map((d, i) =>
+        `<option value="${d.id}">${d.label || 'Kamera ' + (i + 1)}</option>`
+      ).join('');
+
+      const back = devices.find(d =>
+        /back|rear|environment|belakang/i.test(d.label)
+      );
+
+      if (back) {
+        sel.value = back.id;
       }
     }
-    document.getElementById('btnFullCam').addEventListener('click', () => toggleFull(true));
-    document.getElementById('btnExitFull').addEventListener('click', () => toggleFull(false));
 
-    function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(); const o = c.createOscillator(); o.frequency.value = 920; o.connect(c.destination); o.start(); setTimeout(() => o.stop(), 120); } catch (e) {} }
+  } catch (err) {
+    console.warn('Deteksi kamera:', err);
+  }
+}
 
-    async function processQr(qrText) {
-      const now = Date.now(); if (qrText === lastScan && now - lastTime < 3000) return;
-      lastScan = qrText; lastTime = now;
-      const box = document.getElementById('scanAlert');
+// AKTIFKAN KAMERA
+document.getElementById('btnToggleCam').addEventListener('click', async () => {
+  if (camActive) {
+    await stopCamera();
+    return;
+  }
+
+  const btn = document.getElementById('btnToggleCam');
+  const camId = document.getElementById('selectCamera').value;
+
+  btn.disabled = true;
+  btn.textContent = 'Menyiapkan Kamera...';
+
+  try {
+    scanner = new Html5Qrcode('reader', {
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.QR_CODE
+      ],
+      verbose: false
+    });
+
+    const cameraConfig = camId
+      ? camId
+      : { facingMode: 'environment' };
+
+    const config = {
+      fps: 20,
+
+      qrbox: (width, height) => {
+        const size = Math.min(
+          320,
+          Math.floor(Math.min(width, height) * 0.80)
+        );
+
+        return {
+          width: size,
+          height: size
+        };
+      },
+
+      aspectRatio: 1.0,
+      disableFlip: false
+    };
+
+    await scanner.start(
+      cameraConfig,
+      config,
+      qrText => processQr(qrText),
+      () => {}
+    );
+
+    camActive = true;
+    btn.textContent = 'Matikan Kamera';
+
+    await detectCameras();
+
+    showToast(
+      'Kamera Aktif',
+      'Scanner siap membaca QR siswa.'
+    );
+
+  } catch (err) {
+    camActive = false;
+
+    btn.textContent = 'Aktifkan Kamera';
+
+    showToast(
+      'Kamera Gagal Dibuka',
+      err.message || 'Periksa izin kamera pada browser.'
+    );
+
+    if (scanner) {
       try {
-        const res = await NFApi.call('scanAttendance', { qr: qrText });
-        beep();
-        box.className = 'mt-3 p-3.5 rounded-xl text-sm fade-in ' + (res.duplicate ? 'bg-amber-50 border border-amber-200 text-amber-900' : 'bg-emerald-50 border border-emerald-200 text-emerald-900');
-        const waFallback = res.wa_manual_url || (res.student && res.student.no_wa ? `https://wa.me/${String(res.student.no_wa).replace(/\D/g,'').replace(/^0/,'62')}?text=${encodeURIComponent(`Presensi Bimbel NF: ${res.student.nama} (${res.student.kelas}) berstatus ${res.status} pada ${res.tanggal} pukul ${res.waktu}.`)}` : '');
-        box.innerHTML = `<div class="font-bold">${res.duplicate ? 'Sudah Presensi (' + res.status + ')' : res.status}</div><div>${res.student.nama} (${res.student.nomor_nf} • ${res.student.kelas})</div><div class="text-xs mt-1.5 flex flex-wrap items-center gap-2"><span>WA: <strong class="${res.wa_status === 'Terkirim' ? 'text-emerald-700' : 'text-rose-700'}">${res.wa_status}</strong></span>${waFallback ? `<a href="${waFallback}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg ${res.wa_status === 'Terkirim' ? 'bg-slate-200 text-slate-700 hover:bg-slate-300' : 'bg-emerald-600 text-white hover:bg-emerald-700'} font-semibold no-underline">Kirim Manual (wa.me)</a>` : ''}</div>`;
-        box.classList.remove('hidden'); loadToday();
-        showToast('Presensi Tercatat', `${res.student.nama} (${res.status})`);
-      } catch (err) { box.className = 'mt-3 p-3.5 rounded-xl text-sm bg-rose-50 border text-rose-800'; box.textContent = err.message; box.classList.remove('hidden'); }
+        await scanner.clear();
+      } catch (e) {}
+
+      scanner = null;
     }
+
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// MATIKAN KAMERA
+async function stopCamera() {
+  const btn = document.getElementById('btnToggleCam');
+
+  try {
+    if (scanner) {
+      if (camActive) {
+        await scanner.stop();
+      }
+
+      await scanner.clear();
+    }
+  } catch (err) {
+    console.warn('Stop kamera:', err);
+  }
+
+  scanner = null;
+  camActive = false;
+
+  btn.textContent = 'Aktifkan Kamera';
+  btn.disabled = false;
+
+  toggleFull(false);
+}
+
+// FULL SCANNER
+function toggleFull(on) {
+  isFull = on;
+
+  const wrap = document.getElementById('readerWrap');
+  const reader = document.getElementById('reader');
+  const exitBtn = document.getElementById('btnExitFull');
+
+  if (on) {
+    wrap.classList.add('scanner-full');
+    exitBtn.classList.remove('hidden');
+
+    if (wrap.requestFullscreen) {
+      wrap.requestFullscreen().catch(() => {});
+    }
+
+  } else {
+    wrap.classList.remove('scanner-full');
+    exitBtn.classList.add('hidden');
+
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+}
+
+document.getElementById('btnFullCam').addEventListener('click', () => {
+  toggleFull(true);
+});
+
+document.getElementById('btnExitFull').addEventListener('click', () => {
+  toggleFull(false);
+});
+
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && isFull) {
+    isFull = false;
+    document.getElementById('readerWrap').classList.remove('scanner-full');
+    document.getElementById('btnExitFull').classList.add('hidden');
+  }
+});
+
+// BUNYI SCAN
+function beep() {
+  try {
+    const audio = new (
+      window.AudioContext || window.webkitAudioContext
+    )();
+
+    const oscillator = audio.createOscillator();
+    oscillator.frequency.value = 920;
+    oscillator.connect(audio.destination);
+    oscillator.start();
+
+    setTimeout(() => {
+      oscillator.stop();
+      audio.close();
+    }, 120);
+
+  } catch (e) {}
+}
+
+// PROSES QR
+async function processQr(qrText) {
+
+  if (isProcessingQr) return;
+
+  const now = Date.now();
+
+  if (qrText === lastScan && now - lastTime < 3000) {
+    return;
+  }
+
+  isProcessingQr = true;
+  lastScan = qrText;
+  lastTime = now;
+
+  const box = document.getElementById('scanAlert');
+
+  try {
+    const res = await NFApi.call('scanAttendance', {
+      qr: qrText
+    });
+
+    beep();
+
+    box.className =
+      'mt-3 p-3.5 rounded-xl text-sm fade-in ' +
+      (res.duplicate
+        ? 'bg-amber-50 border border-amber-200 text-amber-900'
+        : 'bg-emerald-50 border border-emerald-200 text-emerald-900');
+
+    const waFallback =
+      res.wa_manual_url ||
+      (res.student && res.student.no_wa
+        ? `https://wa.me/${String(res.student.no_wa)
+            .replace(/\D/g, '')
+            .replace(/^0/, '62')}?text=${encodeURIComponent(
+              `Presensi Bimbel NF: ${res.student.nama} (${res.student.kelas}) berstatus ${res.status} pada ${res.tanggal} pukul ${res.waktu}.`
+            )}`
+        : '');
+
+    box.innerHTML = `
+      <div class="font-bold">
+        ${res.duplicate ? 'Sudah Presensi (' + res.status + ')' : res.status}
+      </div>
+
+      <div>
+        ${res.student.nama}
+        (${res.student.nomor_nf} • ${res.student.kelas})
+      </div>
+
+      <div class="text-xs mt-1.5 flex flex-wrap items-center gap-2">
+        <span>
+          WA:
+          <strong class="${res.wa_status === 'Terkirim'
+            ? 'text-emerald-700'
+            : 'text-rose-700'}">
+            ${res.wa_status}
+          </strong>
+        </span>
+
+        ${waFallback ? `
+          <a href="${waFallback}"
+            target="_blank"
+            rel="noopener"
+            class="inline-flex px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold no-underline">
+            Kirim Manual (wa.me)
+          </a>
+        ` : ''}
+      </div>
+    `;
+
+    box.classList.remove('hidden');
+
+    loadToday();
+
+    showToast(
+      'Presensi Tercatat',
+      `${res.student.nama} (${res.status})`
+    );
+
+  } catch (err) {
+    box.className =
+      'mt-3 p-3.5 rounded-xl text-sm bg-rose-50 border text-rose-800';
+
+    box.textContent = err.message;
+    box.classList.remove('hidden');
+
+  } finally {
+    isProcessingQr = false;
+  }
+}
 
     const searchEl = document.getElementById('liveSearch'), resEl = document.getElementById('liveResults'), btnClrLive = document.getElementById('btnClearLive');
     searchEl.addEventListener('input', async () => {
