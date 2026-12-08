@@ -50,7 +50,10 @@
             <input id="loginNf" type="text" placeholder="Nomor NF (contoh: 254-26-12346)" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono" required />
             <div id="nfLookupLabel" class="mt-1 text-xs px-2.5 py-1 rounded-lg bg-slate-50 border text-slate-500">Ketik Nomor NF untuk menampilkan nama siswa...</div>
           </div>
-          <input id="loginPass" type="password" placeholder="Password" class="w-full rounded-xl border border-slate-300 px-3 py-2" required />
+          <div class="relative">
+            <input id="loginPass" type="password" placeholder="Password" class="w-full rounded-xl border border-slate-300 pl-3 pr-10 py-2" required />
+            <button id="btnTogglePass" type="button" aria-label="Lihat atau sembunyikan password" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 p-1"><i data-lucide="eye" class="w-4 h-4"></i></button>
+          </div>
           <div class="p-2.5 rounded-xl bg-slate-100 border flex items-center justify-between gap-2">
             <span class="text-xs font-semibold text-slate-700">Captcha: <strong id="capQ" class="text-sm text-emerald-800 font-mono"></strong></span>
             <div class="flex items-center gap-1">
@@ -172,7 +175,7 @@
 
     function renderRekap(att) {
       document.getElementById('cHadir').textContent = att.filter(a => a.status === 'HADIR').length;
-      document.getElementById('cTelat').textContent = att.filter(a => a.status === 'TERLAMBAT').length;
+      document.getElementById('cTelat').textContent = att.filter(a => a.status === 'HADIR TERLAMBAT').length;
       document.getElementById('cIzinTelat').textContent = att.filter(a => a.status === 'TELAT MASUK').length;
       document.getElementById('cTdk').textContent = att.filter(a => a.status === 'TIDAK MASUK').length;
       document.getElementById('cPulang').textContent = att.filter(a => a.status === 'PULANG CEPAT').length;
@@ -188,6 +191,13 @@
     });
     document.getElementById('btnLogout').addEventListener('click', () => location.reload());
     if (window.lucide) lucide.createIcons();
+    document.getElementById('btnTogglePass').addEventListener('click', () => {
+      const inp = document.getElementById('loginPass');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      document.getElementById('btnTogglePass').innerHTML = `<i data-lucide="${show ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+      if (window.lucide) lucide.createIcons();
+    });
   </script>
 </body>
 </html>
