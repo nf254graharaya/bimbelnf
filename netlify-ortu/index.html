@@ -52,8 +52,11 @@
             <button id="btnClear" type="button" class="hidden absolute right-2 top-2 w-6 h-6 rounded-full bg-slate-200 hover:bg-slate-300 text-xs font-bold">×</button>
             <div id="liveResults" class="hidden absolute left-0 right-0 mt-1 bg-white border rounded-xl shadow-lg max-h-48 overflow-y-auto z-20"></div>
           </div>
-          <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-50 border text-xs"><span>Validasi Pilihan Siswa:</span><strong id="matchBadge" class="text-slate-400">Belum Sesuai</strong></div>
-          <input id="pin4" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (4 digit akhir Nomor WA)" class="w-full rounded-xl border border-slate-300 px-3 py-2" required />
+          <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-50 border text-xs"><span>Validasi Nama Siswa:</span><strong id="matchBadge" class="text-slate-400">Belum Sesuai</strong></div>
+          <div class="relative">
+          <input id="pin4" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (4 digit akhir Nomor WA)" class="w-full rounded-xl border border-slate-300 pl-3 pr-10 py-2" required />
+          <button id="btnTogglePin4" type="button" aria-label="Lihat atau sembunyikan PIN" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 p-1"><i data-lucide="eye" class="w-4 h-4"></i></button>
+        </div>
           <button id="btnSubmitOrtu" type="submit" class="btn-login-anim w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center gap-2"><span>Pantau Kehadiran Ananda</span></button>
         </form>
         <p id="ortuErr" class="hidden text-xs text-rose-600 mt-2"></p>
@@ -79,7 +82,7 @@
         <div class="lg:col-span-5 space-y-4">
           <div class="card p-5 grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-[11px]">
             <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100"><div id="cntHadir" class="text-lg font-extrabold text-emerald-700">0</div>Hadir</div>
-            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-100"><div id="cntTelat" class="text-lg font-extrabold text-amber-700">0</div>Terlambat</div>
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-100"><div id="cntTelat" class="text-lg font-extrabold text-amber-700">0</div>Hadir Terlambat</div>
             <div class="p-2.5 rounded-xl bg-orange-50 border border-orange-100"><div id="cntIzinTelat" class="text-lg font-extrabold text-orange-700">0</div>Telat Masuk</div>
             <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-100"><div id="cntTdk" class="text-lg font-extrabold text-rose-700">0</div>Tdk Masuk</div>
             <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-100"><div id="cntPulang" class="text-lg font-extrabold text-sky-700">0</div>Pulang</div>
@@ -165,7 +168,7 @@
     function getStatusBadgeClass(st) {
       const s = String(st || '').toUpperCase();
       if (s === 'HADIR') return 'bg-emerald-100 text-emerald-700';
-      if (s === 'TERLAMBAT') return 'bg-amber-100 text-amber-700';
+      if (s === 'HADIR TERLAMBAT') return 'bg-amber-100 text-amber-700';
       if (s === 'TELAT MASUK') return 'bg-orange-100 text-orange-700';
       if (s === 'TIDAK MASUK') return 'bg-rose-100 text-rose-700';
       if (s === 'PULANG CEPAT') return 'bg-sky-100 text-sky-700';
@@ -188,7 +191,7 @@
       document.getElementById('repNama').textContent = lastReport.student.nama;
       document.getElementById('repMeta').textContent = `${lastReport.student.nomor_nf} • Kelas ${lastReport.student.kelas} • Asal: ${lastReport.student.asal_sekolah || '-'} • WA: ${lastReport.student.no_wa}`;
       document.getElementById('cntHadir').textContent = semAtt.filter(a => a.status === 'HADIR').length;
-      document.getElementById('cntTelat').textContent = semAtt.filter(a => a.status === 'TERLAMBAT').length;
+      document.getElementById('cntTelat').textContent = semAtt.filter(a => a.status === 'HADIR TERLAMBAT').length;
       document.getElementById('cntIzinTelat').textContent = semAtt.filter(a => a.status === 'TELAT MASUK').length;
       document.getElementById('cntTdk').textContent = semAtt.filter(a => a.status === 'TIDAK MASUK').length;
       document.getElementById('cntPulang').textContent = semAtt.filter(a => a.status === 'PULANG CEPAT').length;
@@ -202,7 +205,7 @@
           labels: months.map(x => x.l),
           datasets: [
             { label: 'Hadir', data: codes.map(ym => semAtt.filter(a => String(a.tanggal).startsWith(ym) && a.status === 'HADIR').length), backgroundColor: '#059669', borderRadius: 6 },
-            { label: 'Terlambat', data: codes.map(ym => semAtt.filter(a => String(a.tanggal).startsWith(ym) && a.status === 'TERLAMBAT').length), backgroundColor: '#f59e0b', borderRadius: 6 },
+            { label: 'Terlambat', data: codes.map(ym => semAtt.filter(a => String(a.tanggal).startsWith(ym) && a.status === 'HADIR TERLAMBAT').length), backgroundColor: '#f59e0b', borderRadius: 6 },
             { label: 'Izin', data: codes.map(ym => semAtt.filter(a => String(a.tanggal).startsWith(ym) && ['TELAT MASUK', 'TIDAK MASUK', 'PULANG CEPAT'].includes(a.status)).length), backgroundColor: '#0ea5e9', borderRadius: 6 }
           ]
         },
@@ -238,6 +241,13 @@
     });
     document.getElementById('btnLogout').addEventListener('click', () => location.reload());
     if (window.lucide) lucide.createIcons();
+    document.getElementById('btnTogglePin4').addEventListener('click', () => {
+      const inp = document.getElementById('pin4');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      document.getElementById('btnTogglePin4').innerHTML = `<i data-lucide="${show ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+      if (window.lucide) lucide.createIcons();
+    });
   </script>
 </body>
 </html>
