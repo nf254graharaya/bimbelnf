@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>APP PRESENSI BIMBEL NF Admin</title>
+  <title>APP PRESENSI BIMBEL NF • Admin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -55,9 +55,9 @@
   <main class="max-w-6xl w-full mx-auto p-4 flex-1">
     <section id="pinGate" class="max-w-md mx-auto mt-2 p-4 sm:p-5 card fade-in">
       <div class="flex justify-center mb-2"><img src="assets/logo-nf-full.webp" alt="Logo Bimbel Nurul Fikri" class="h-9 w-auto object-contain rounded-md" onerror="this.style.display='none'" /></div>
-      <h2 class="font-bold text-slate-800 text-base mb-1">PIN Pengaman CPanel (6 Digit)</h2>
+      <h2 class="font-bold text-slate-800 text-base mb-1">Nomor Pegawai</h2>
       <form id="pinForm" class="space-y-2.5 mt-2">
-        <input id="pinInput" type="password" inputmode="numeric" minlength="6" maxlength="6" placeholder="Masukkan 6 digit PIN" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-center tracking-widest" required />
+        <input id="pinInput" type="password" inputmode="numeric" minlength="6" maxlength="6" placeholder="Masukkan NOPEG" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-center tracking-widest" required />
         <button id="btnPinSubmit" type="submit" class="btn-login-anim w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-2"><span>Masuk CPanel</span></button>
       </form>
       <p id="pinErr" class="hidden text-xs text-rose-600 mt-2"></p>
@@ -110,11 +110,22 @@
 
           <section id="panel-siswa" class="cpanel-panel hidden card p-5 space-y-3">
             <div class="flex flex-wrap justify-between gap-2">
-              <input id="searchSiswa" type="text" placeholder="Cari Nomor NF / Nama / Kelas..." class="rounded-xl border px-3 py-1.5 text-xs" />
+              <div class="relative">
+                  <input id="searchSiswa" type="text" placeholder="Cari Nomor NF / Nama / Kelas..." class="rounded-xl border pl-3 pr-8 py-1.5 text-xs" />
+                  <button id="btnClearSiswa" type="button" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 hover:bg-slate-300 text-xs font-bold">×</button>
+                </div>
               <button id="btnOpenAdd" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">+ Tambah / Upload Excel</button>
             </div>
             <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr class="bg-slate-100"><th class="p-2">Nomor NF</th><th class="p-2">Nama</th><th class="p-2">No WA</th><th class="p-2">Kelas</th><th class="p-2">Asal Sekolah</th><th class="p-2">QR</th><th class="p-2">Aksi</th></tr></thead><tbody id="tblBody" class="divide-y"></tbody></table></div>
-            <div class="flex justify-between text-xs"><span id="pageInfo"></span><div class="flex gap-1"><button id="prevPg" class="px-2.5 py-1 border rounded-lg">Sebelumnya</button><button id="nextPg" class="px-2.5 py-1 border rounded-lg">Berikutnya</button></div></div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span id="pageInfo"></span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button id="prevPg" class="px-2.5 py-1 border rounded-lg hover:bg-slate-50">Sebelumnya</button>
+                <div class="flex items-center gap-1">
+                  <input id="jumpPg" type="number" min="1" placeholder="Hal" class="w-16 px-2 py-1 border rounded-lg text-center" /></div>
+                <button id="nextPg" class="px-2.5 py-1 border rounded-lg hover:bg-slate-50">Berikutnya</button>
+              </div>
+            </div>
           </section>
 
           <section id="panel-jamkelas" class="cpanel-panel hidden card p-5 space-y-3">
@@ -282,24 +293,42 @@
       const dummy = { nomor_nf: '254-26-12346', nama: 'AISYAH ZAHRA HUMAIRA', kelas: 'X-A' };
       const lok = setLokasi.value || 'Bimbel NF';
       const fmt = (t, st, em, w, k) => String(t).replace(/{nama}/g, 'Aisyah Zahra Humaira').replace(/{nomor_nf}/g, dummy.nomor_nf).replace(/{kelas}/g, dummy.kelas).replace(/{status}/g, st).replace(/{emoji}/g, em).replace(/{tanggal}/g, 'Senin, 07 Maret 2026').replace(/{waktu}/g, w).replace(/{keterangan}/g, k).replace(/{lokasi}/g, lok).replace(/{sekolah}/g, lok);
-      document.getElementById('prevHadir').textContent = fmt(tplHadir.value, 'TERLAMBAT', '⚠️', '07:10:15', 'Scan masuk pukul 07:10 WIB (Batas: 07:00, terlambat 10 menit)');
+      document.getElementById('prevHadir').textContent = fmt(tplHadir.value, 'HADIR TERLAMBAT', '⚠️', '07:10:15', 'Scan masuk pukul 07:10 WIB (Batas: 07:00, terlambat 10 menit)');
       document.getElementById('prevIzin').textContent = fmt(tplIzin.value, 'TELAT MASUK', '🕒', '07:20:00', 'Portal Siswa: Macet di jalan');
     }
     tplHadir.addEventListener('input', renderPreviews); tplIzin.addEventListener('input', renderPreviews);
+
+    function formatWaDisplay(wa) {
+      let d = String(wa || '').replace(/[^0-9]/g, '');
+      if (!d) return '-';
+      if (d.startsWith('62')) d = '0' + d.slice(2);
+      else if (d.startsWith('8')) d = '0' + d;
+      return d.replace(/(\d{4})(?=\d)/g, '$1 ');
+    }
 
     function renderTable() {
       const q = searchSiswa.value.toLowerCase();
       const filtered = allStudents.filter(s => s.nama.toLowerCase().includes(q) || s.nomor_nf.toLowerCase().includes(q) || s.kelas.toLowerCase().includes(q));
       const totalPg = Math.max(1, Math.ceil(filtered.length / perPage));
       if (page > totalPg) page = totalPg;
+      if (page < 1) page = 1;
       const slice = filtered.slice((page - 1) * perPage, page * perPage);
       pageInfo.textContent = `Halaman ${page} dari ${totalPg} (${filtered.length} siswa)`;
-      tblBody.innerHTML = slice.map((s, i) => `<tr><td class="p-2 font-mono">${s.nomor_nf}</td><td class="p-2 font-semibold">${s.nama}</td><td class="p-2">${s.no_wa}</td><td class="p-2">${s.kelas}</td><td class="p-2">${s.asal_sekolah || '-'}</td><td class="p-2"><canvas id="cqr-${i}" class="w-10 h-10"></canvas></td><td class="p-2 flex gap-1"><button onclick="openEdit('${s.nomor_nf}')" class="px-2 py-1 rounded bg-sky-100 text-sky-700">Edit</button><button onclick="delSiswa('${s.nomor_nf}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700">Hapus</button></td></tr>`).join('');
+      jumpPg.max = totalPg; if (document.activeElement !== jumpPg) jumpPg.value = page;
+      tblBody.innerHTML = slice.map((s, i) => `<tr><td class="p-2 font-mono">${s.nomor_nf}</td><td class="p-2 font-semibold">${s.nama}</td><td class="p-2 font-mono">${formatWaDisplay(s.no_wa)}</td><td class="p-2">${s.kelas}</td><td class="p-2">${s.asal_sekolah || '-'}</td><td class="p-2"><canvas id="cqr-${i}" class="w-10 h-10"></canvas></td><td class="p-2 flex gap-1"><button onclick="openEdit('${s.nomor_nf}')" class="px-2 py-1 rounded bg-sky-100 text-sky-700">Edit</button><button onclick="delSiswa('${s.nomor_nf}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700">Hapus</button></td></tr>`).join('');
       slice.forEach((s, i) => new QRious({ element: document.getElementById('cqr-' + i), value: s.qr, size: 80 }));
     }
-    searchSiswa.addEventListener('input', () => { page = 1; renderTable(); });
+
+    function goToPage() {
+      const target = parseInt(jumpPg.value, 10);
+      if (!isNaN(target) && target >= 1) { page = target; renderTable(); }
+    }
+
+    searchSiswa.addEventListener('input', () => { btnClearSiswa.classList.toggle('hidden', !searchSiswa.value.trim()); page = 1; renderTable(); });
+    btnClearSiswa.addEventListener('click', () => { searchSiswa.value = ''; btnClearSiswa.classList.add('hidden'); page = 1; renderTable(); });
     prevPg.addEventListener('click', () => { if (page > 1) { page--; renderTable(); } });
     nextPg.addEventListener('click', () => { page++; renderTable(); });
+    jumpPg.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); goToPage(); } });
 
     function renderHours() {
       jamKelasList.innerHTML = classHours.map(h => `<div class="p-2.5 rounded-xl bg-slate-50 border flex justify-between items-center"><div><strong>${h.kelas}</strong> <span class="ml-1 font-mono">${h.jam_masuk}</span></div><div class="flex gap-1"><button onclick="editJam('${h.kelas}','${h.jam_masuk}')" class="px-2 py-0.5 rounded bg-sky-100 text-sky-700">Edit</button><button onclick="delJam('${h.kelas}')" class="px-2 py-0.5 rounded bg-rose-100 text-rose-700">Hapus</button></div></div>`).join('');
