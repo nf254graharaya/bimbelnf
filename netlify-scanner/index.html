@@ -23,6 +23,17 @@
     .btn-login-anim {transition: transform .16s ease, box-shadow .2s ease;}
     .btn-login-anim:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -4px rgba(5,150,105,.4);}
     .btn-login-anim:active { transform: scale(.98);}
+    button, .btn-anim {
+      transition: transform 0.14s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.18s ease, background-color 0.18s ease, opacity 0.18s ease;
+    }
+    button:not(:disabled):hover, .btn-anim:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.16);
+    }
+    button:not(:disabled):active, .btn-anim:active {
+      transform: scale(0.95);
+    }
+    button:disabled { opacity: 0.65; cursor: not-allowed; }
     /* SCANNER */
     #reader {
       width: 100% !important; min-height: 300px; background: #0f172a; border: none !important; border-radius: 14px; overflow: hidden; position: relative;
@@ -139,7 +150,7 @@
           <h2 class="font-bold text-slate-800 text-base">Log Kehadiran</h2>
           <div class="flex items-center gap-2">
             <span id="badgeCountToday" class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">0</span>
-            <button id="btnRefresh" class="text-xs text-emerald-700 font-semibold hover:underline">Muat Ulang</button>
+            <button id="btnRefresh" type="button" class="inline-flex items-center gap-1 text-xs text-emerald-700 font-semibold hover:underline"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Muat Ulang</span></button>
           </div>
         </div>
         <div class="relative text-xs">
@@ -185,6 +196,28 @@
     let scanLock = false;
     let resumeTimer = null;
     let scanSeq = 0;
+    let sharedAudioCtx = null;
+
+    function unlockAudio() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+        if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+      } catch (_) {}
+    }
+
+    function setBtnLoading(btn, isLoading, loadingText) {
+      if (!btn) return;
+      if (isLoading) {
+        if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.classList.add('inline-flex', 'items-center', 'justify-center', 'gap-1.5');
+        btn.innerHTML = `<span class="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full spinner"></span><span>${loadingText}</span>`;
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+      }
+    }
 
     // UNLOCK APLIKASI
     function unlockUI() {
@@ -200,39 +233,28 @@
     // LOGIN PIN
     document.getElementById('pinForm').addEventListener('submit', async e => {
       e.preventDefault();
-
       const btn = document.getElementById('btnPinSubmit');
-      const orig = btn.innerHTML;
-
-      btn.disabled = true;
-      btn.innerHTML = 'Memverifikasi...';
-
+      setBtnLoading(btn, true, 'Memverifikasi...');
       try {
         await NFApi.call('verifyPin', {
           role: 'scanner',
           pin: document.getElementById('pinInput').value
         });
-
         sessionStorage.setItem('nf_pin_scanner', '1');
         unlockUI();
-
       } catch (err) {
         const el = document.getElementById('pinErr');
         el.textContent = err.message;
         el.classList.remove('hidden');
-
         document.getElementById('pinInput').value = '';
-
       } finally {
-        btn.disabled = false;
-        btn.innerHTML = orig;
+        setBtnLoading(btn, false);
       }
     });
 
     // LOGOUT
     document.getElementById('btnLogout').addEventListener('click', async () => {
       await stopCamera();
-
       sessionStorage.removeItem('nf_pin_scanner');
       location.reload();
     });
@@ -240,27 +262,14 @@
     // INISIALISASI
     async function initApp() {
       detectCameras();
-
       try {
         const pub = await NFApi.call('getPublicLinks', {});
-
-        if (pub && pub.lokasi_nf) {
-          document.getElementById('hdrLokasi').textContent =
-            pub.lokasi_nf;
-        }
+        if (pub && pub.lokasi_nf) document.getElementById('hdrLokasi').textContent = pub.lokasi_nf;
       } catch (e) {}
-
       try {
         const hrs = await NFApi.call('getClassHours', {});
-
-        document.getElementById('filterKelas').innerHTML =
-          '<option value="">Semua Kelas</option>' +
-          hrs.map(h =>
-            `<option value="${h.kelas}">${h.kelas}</option>`
-          ).join('');
-
+        document.getElementById('filterKelas').innerHTML = '<option value="">Semua Kelas</option>' + hrs.map(h => `<option value="${h.kelas}">${h.kelas}</option>`).join('');
       } catch (e) {}
-
       loadToday();
     }
 
@@ -270,21 +279,11 @@
         const devices = await Html5Qrcode.getCameras();
         const sel = document.getElementById('selectCamera');
         const prev = sel.value;
-
         if (devices && devices.length) {
-          sel.innerHTML = devices.map((d, i) =>
-            `<option value="${d.id}">${d.label || 'Kamera ' + (i + 1)}</option>`
-          ).join('');
-
-          const back = devices.find(d =>
-            /back|rear|environment|belakang/i.test(d.label)
-          );
-
-          if (prev && devices.some(d => d.id === prev)) {
-            sel.value = prev;
-          } else if (back) {
-            sel.value = back.id;
-          }
+          sel.innerHTML = devices.map((d, i) => `<option value="${d.id}">${d.label || 'Kamera ' + (i + 1)}</option>`).join('');
+          const back = devices.find(d => /back|rear|environment|belakang/i.test(d.label));
+          if (prev && devices.some(d => d.id === prev)) sel.value = prev;
+          else if (back) sel.value = back.id;
         }
       } catch (err) {
         console.warn('Deteksi kamera:', err);
@@ -294,17 +293,14 @@
     async function startCamera() {
       const btn = document.getElementById('btnToggleCam');
       const camId = document.getElementById('selectCamera').value;
-
       btn.disabled = true;
       btn.textContent = 'Menyiapkan Kamera...';
-
       try {
         scanner = new Html5Qrcode('reader', {
           formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
           experimentalFeatures: { useBarCodeDetectorIfSupported: true },
           verbose: false
         });
-
         const cameraConfig = camId ? camId : { facingMode: 'environment' };
         const config = {
           fps: 25,
@@ -315,17 +311,11 @@
           aspectRatio: 1.0,
           disableFlip: false
         };
-
         await scanner.start(cameraConfig, config, qrText => processQr(qrText), () => {});
-
         camActive = true;
         scanLock = false;
         isProcessingQr = false;
-
-        try {
-          await scanner.applyVideoConstraints({ focusMode: 'continuous' });
-        } catch (_) {}
-
+        try { await scanner.applyVideoConstraints({ focusMode: 'continuous' }); } catch (_) {}
         btn.textContent = 'Matikan Kamera';
         await detectCameras();
       } catch (err) {
@@ -343,10 +333,8 @@
 
     // AKTIFKAN / MATIKAN KAMERA
     document.getElementById('btnToggleCam').addEventListener('click', async () => {
-      if (camActive) {
-        await stopCamera();
-        return;
-      }
+      unlockAudio();
+      if (camActive) { await stopCamera(); return; }
       await startCamera();
     });
 
@@ -362,7 +350,6 @@
     async function stopCamera(keepFull = false) {
       const btn = document.getElementById('btnToggleCam');
       clearTimeout(resumeTimer);
-
       try {
         if (scanner) {
           if (camActive) await scanner.stop();
@@ -371,15 +358,12 @@
       } catch (err) {
         console.warn('Stop kamera:', err);
       }
-
       scanner = null;
       camActive = false;
       scanLock = false;
       isProcessingQr = false;
-
       btn.textContent = 'Aktifkan Kamera';
       btn.disabled = false;
-
       if (!keepFull) toggleFull(false);
     }
 
@@ -404,10 +388,8 @@
     // FULL SCANNER
     function toggleFull(on) {
       isFull = on;
-
       const wrap = document.getElementById('readerWrap');
       const exitBtn = document.getElementById('btnExitFull');
-
       if (on) {
         wrap.classList.add('scanner-full');
         exitBtn.classList.remove('hidden');
@@ -429,28 +411,24 @@
       }
     });
 
-    // BUNYI SCAN - 1 KALI BEEP
+    // BUNYI SCAN - 1 KALI BIP KERAS
     function beep() {
       try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        const audio = new AudioCtx();
-        if (audio.state === 'suspended') audio.resume();
-
+        unlockAudio();
+        const audio = sharedAudioCtx;
+        if (!audio) return;
         const oscillator = audio.createOscillator();
         const gain = audio.createGain();
         const now = audio.currentTime;
-
-        oscillator.type = 'sine';
-        oscillator.frequency.value = 1350;
-        gain.gain.setValueAtTime(0.35, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-
+        oscillator.type = 'square';
+        oscillator.frequency.setValueAtTime(1900, now);
+        gain.gain.setValueAtTime(1.0, now);
+        gain.gain.setValueAtTime(1.0, now + 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.16);
         oscillator.connect(gain);
         gain.connect(audio.destination);
         oscillator.start(now);
-        oscillator.stop(now + 0.12);
-
-        setTimeout(() => audio.close(), 250);
+        oscillator.stop(now + 0.17);
       } catch (error) {
         console.warn('Audio beep tidak tersedia:', error);
       }
@@ -459,7 +437,6 @@
     // PROSES QR
     async function processQr(qrText) {
       if (isProcessingQr || scanLock) return;
-
       const now = Date.now();
       if (qrText === lastScan && now - lastTime < 1200) return;
 
@@ -472,59 +449,22 @@
       const box = document.getElementById('scanAlert');
 
       try {
-        if (scanner && camActive) {
-          await scanner.pause(true);
-        }
-
+        if (scanner && camActive) await scanner.pause(true);
         const res = await NFApi.call('scanAttendance', { qr: qrText });
         beep();
 
-        box.className =
-          'mt-3 p-3.5 rounded-xl text-sm fade-in ' +
-          (res.duplicate
-            ? 'bg-amber-50 border border-amber-200 text-amber-900'
-            : 'bg-emerald-50 border border-emerald-200 text-emerald-900');
-
-        const waFallback =
-          res.wa_manual_url ||
-          (res.student && res.student.no_wa
-            ? `https://wa.me/${String(res.student.no_wa)
-                .replace(/\D/g, '')
-                .replace(/^0/, '62')}?text=${encodeURIComponent(
-                  `Presensi Bimbel NF: ${res.student.nama} (${res.student.kelas}) berstatus ${res.status} pada ${res.tanggal} pukul ${res.waktu}.`
-                )}`
-            : '');
-
+        box.className = 'mt-3 p-3.5 rounded-xl text-sm fade-in ' + (res.duplicate ? 'bg-amber-50 border border-amber-200 text-amber-900' : 'bg-emerald-50 border border-emerald-200 text-emerald-900');
+        const waFallback = res.wa_manual_url || (res.student && res.student.no_wa ? `https://wa.me/${String(res.student.no_wa).replace(/\D/g, '').replace(/^0/, '62')}?text=${encodeURIComponent(`Presensi Bimbel NF: ${res.student.nama} (${res.student.kelas}) berstatus ${res.status} pada ${res.tanggal} pukul ${res.waktu}.`)}` : '');
         box.innerHTML = `
-          <div class="font-bold">
-            ${res.duplicate ? 'Sudah Presensi (' + res.status + ')' : res.status}
-          </div>
-          <div>
-            ${res.student.nama} (${res.student.nomor_nf} • ${res.student.kelas})
-          </div>
+          <div class="font-bold">${res.duplicate ? 'Sudah Presensi (' + res.status + ')' : res.status}</div>
+          <div>${res.student.nama} (${res.student.nomor_nf} • ${res.student.kelas})</div>
           <div class="text-xs mt-1.5 flex flex-wrap items-center gap-2">
-            <span>
-              WA:
-              <strong class="${res.wa_status === 'Terkirim' ? 'text-emerald-700' : 'text-rose-700'}">
-                ${res.wa_status}
-              </strong>
-            </span>
-            ${waFallback ? `
-              <a href="${waFallback}" target="_blank" rel="noopener"
-                class="inline-flex px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold no-underline">
-                Kirim Manual (wa.me)
-              </a>
-            ` : ''}
-          </div>
-        `;
-
+            <span>WA: <strong class="${res.wa_status === 'Terkirim' ? 'text-emerald-700' : 'text-rose-700'}">${res.wa_status}</strong></span>
+            ${waFallback ? `<a href="${waFallback}" target="_blank" rel="noopener" class="btn-anim inline-flex px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold no-underline">Kirim Manual (wa.me)</a>` : ''}
+          </div>`;
         box.classList.remove('hidden');
         loadToday();
-
-        showToast(
-          res.duplicate ? 'Sudah Presensi' : 'Presensi Tercatat',
-          `${res.student.nama} (${res.status})`
-        );
+        showToast(res.duplicate ? 'Sudah Presensi' : 'Presensi Tercatat', `${res.student.nama} (${res.status})`);
       } catch (err) {
         box.className = 'mt-3 p-3.5 rounded-xl text-sm bg-rose-50 border text-rose-800';
         box.textContent = err.message;
@@ -554,41 +494,86 @@
       document.getElementById('selectedInfo').classList.remove('hidden');
       searchEl.value = selectedStudent.nama; resEl.classList.add('hidden');
     });
-    document.getElementById('btnManualHadir').addEventListener('click', () => { if (selectedStudent) processQr(selectedStudent.qr); });
+
+    document.getElementById('btnManualHadir').addEventListener('click', async function () {
+      if (!selectedStudent) return;
+      setBtnLoading(this, true, 'Mencatat...');
+      try {
+        await processQr(selectedStudent.qr);
+      } finally {
+        setBtnLoading(this, false);
+      }
+    });
+
     document.getElementById('manualIzinForm').addEventListener('submit', async e => {
-      e.preventDefault(); if (!selectedStudent) { showToast('Pilih Siswa', 'Cari & pilih siswa terlebih dahulu.'); return; }
-      const res = await NFApi.call('submitPermission', { nomor_nf: selectedStudent.nomor_nf, jenis: document.getElementById('manJenis').value, alasan: document.getElementById('manAlasan').value, sumber: 'Operator Scanner' });
-      e.target.reset(); loadToday(); showToast('Perizinan Tercatat', `${selectedStudent.nama}`);
-      const box = document.getElementById('scanAlert');
-      const waFallback = res.wa_manual_url || (selectedStudent.no_wa ? `https://wa.me/${String(selectedStudent.no_wa).replace(/\D/g,'').replace(/^0/,'62')}?text=${encodeURIComponent(`Izin Bimbel NF: ${selectedStudent.nama} (${selectedStudent.kelas}) - ${res.jenis}.`)}` : '');
-      box.className = 'mt-3 p-3.5 rounded-xl text-sm fade-in bg-amber-50 border border-amber-200 text-amber-900';
-      box.innerHTML = `<div class="font-bold">Perizinan Tercatat (${res.jenis})</div><div>${selectedStudent.nama} (${selectedStudent.nomor_nf} • ${selectedStudent.kelas})</div><div class="text-xs mt-1.5 flex flex-wrap items-center gap-2"><span>WA: <strong class="${res.wa_status === 'Terkirim' ? 'text-emerald-700' : 'text-rose-700'}">${res.wa_status}</strong></span>${waFallback ? `<a href="${waFallback}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg ${res.wa_status === 'Terkirim' ? 'bg-slate-200 text-slate-700 hover:bg-slate-300' : 'bg-emerald-600 text-white hover:bg-emerald-700'} font-semibold no-underline">Kirim Manual (wa.me)</a>` : ''}</div>`;
-      box.classList.remove('hidden');
+      e.preventDefault();
+      if (!selectedStudent) { showToast('Pilih Siswa', 'Cari & pilih siswa terlebih dahulu.'); return; }
+      const btn = e.target.querySelector('button[type="submit"]');
+      setBtnLoading(btn, true, 'Menyimpan...');
+      try {
+        const res = await NFApi.call('submitPermission', { nomor_nf: selectedStudent.nomor_nf, jenis: document.getElementById('manJenis').value, alasan: document.getElementById('manAlasan').value, sumber: 'Operator Scanner' });
+        e.target.reset();
+        loadToday();
+        showToast('Perizinan Tercatat', `${selectedStudent.nama}`);
+        const box = document.getElementById('scanAlert');
+        const waFallback = res.wa_manual_url || (selectedStudent.no_wa ? `https://wa.me/${String(selectedStudent.no_wa).replace(/\D/g,'').replace(/^0/,'62')}?text=${encodeURIComponent(`Izin Bimbel NF: ${selectedStudent.nama} (${selectedStudent.kelas}) - ${res.jenis}.`)}` : '');
+        box.className = 'mt-3 p-3.5 rounded-xl text-sm fade-in bg-amber-50 border border-amber-200 text-amber-900';
+        box.innerHTML = `<div class="font-bold">Perizinan Tercatat (${res.jenis})</div><div>${selectedStudent.nama} (${selectedStudent.nomor_nf} • ${selectedStudent.kelas})</div><div class="text-xs mt-1.5 flex flex-wrap items-center gap-2"><span>WA: <strong class="${res.wa_status === 'Terkirim' ? 'text-emerald-700' : 'text-rose-700'}">${res.wa_status}</strong></span>${waFallback ? `<a href="${waFallback}" target="_blank" rel="noopener" class="btn-anim inline-flex items-center gap-1 px-2.5 py-1 rounded-lg ${res.wa_status === 'Terkirim' ? 'bg-slate-200 text-slate-700 hover:bg-slate-300' : 'bg-emerald-600 text-white hover:bg-emerald-700'} font-semibold no-underline">Kirim Manual (wa.me)</a>` : ''}</div>`;
+        box.classList.remove('hidden');
+      } catch (err) {
+        showToast('Gagal', err.message || 'Gagal mencatat perizinan.');
+      } finally {
+        setBtnLoading(btn, false);
+      }
     });
 
     async function loadToday() {
-      const tgl = document.getElementById('filterTanggal').value, kls = document.getElementById('filterKelas').value;
-      cachedAtt = await NFApi.call('getAttendance', { tanggal: tgl, kelas: kls });
-      renderLog();
+      const btn = document.getElementById('btnRefresh');
+      const listEl = document.getElementById('todayList');
+      const icon = btn ? btn.querySelector('svg, i') : null;
+      if (btn) { btn.disabled = true; const lbl = btn.querySelector('span'); if (lbl) lbl.textContent = 'Memuat...'; }
+      if (icon) icon.classList.add('spinner');
+      listEl.innerHTML = '<div class="py-8 flex items-center justify-center gap-2 text-xs text-slate-400"><span class="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full spinner"></span><span>Memuat log kehadiran...</span></div>';
+      try {
+        const tgl = document.getElementById('filterTanggal').value, kls = document.getElementById('filterKelas').value;
+        cachedAtt = await NFApi.call('getAttendance', { tanggal: tgl, kelas: kls });
+        renderLog();
+      } catch (err) {
+        listEl.innerHTML = `<p class="text-rose-500 text-center py-6 text-xs">${err.message || 'Gagal memuat data.'}</p>`;
+      } finally {
+        if (btn) { btn.disabled = false; const lbl = btn.querySelector('span'); if (lbl) lbl.textContent = 'Muat Ulang'; }
+        if (icon) icon.classList.remove('spinner');
+      }
     }
+
     function renderLog() {
       const q = (document.getElementById('searchLog').value || '').trim().toLowerCase();
       document.getElementById('btnClearLog').classList.toggle('hidden', !q);
       const list = cachedAtt.filter(x => !q || x.nama.toLowerCase().includes(q) || x.nomor_nf.toLowerCase().includes(q));
       document.getElementById('badgeCountToday').textContent = `${list.length} Data`;
-      document.getElementById('todayList').innerHTML = list.slice(0, 50).map(item => `<div class="p-3 rounded-xl bg-slate-50 border flex justify-between gap-2"><div><div class="font-semibold text-slate-800">${item.nama}</div><div class="text-xs text-slate-500">${item.nomor_nf} • ${item.kelas} • ${item.tanggal} ${item.waktu}</div><div class="text-[11px] flex flex-wrap items-center gap-2 mt-0.5"><span class="${item.wa_status === 'Terkirim' ? 'text-emerald-700' : 'text-rose-600 font-semibold'}">WA: ${item.wa_status}</span>${item.wa_status !== 'Terkirim' && item.no_wa ? `<a href="https://wa.me/${String(item.no_wa).replace(/\D/g,'').replace(/^0/,'62')}?text=${encodeURIComponent(`Presensi Bimbel NF: ${item.nama} (${item.kelas}) berstatus ${item.status} pada ${item.tanggal} pukul ${item.waktu}.`)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold no-underline">Kirim Manual (wa.me)</a>` : ''}</div></div><span class="px-2.5 py-0.5 h-fit rounded-full text-[11px] font-bold ${item.status === 'HADIR' ? 'bg-emerald-100 text-emerald-700' : item.status === 'HADIR TERLAMBAT' ? 'bg-amber-100 text-amber-700' : item.status === 'TELAT MASUK' ? 'bg-orange-100 text-orange-700' : 'bg-sky-100 text-sky-700'}">${item.status}</span></div>`).join('') || '<p class="text-slate-400 text-center py-6">Belum ada aktivitas.</p>';
+      document.getElementById('todayList').innerHTML = list.slice(0, 50).map(item => `<div class="p-3 rounded-xl bg-slate-50 border flex justify-between gap-2"><div><div class="font-semibold text-slate-800">${item.nama}</div><div class="text-xs text-slate-500">${item.nomor_nf} • ${item.kelas} • ${item.tanggal} ${item.waktu}</div><div class="text-[11px] flex flex-wrap items-center gap-2 mt-0.5"><span class="${item.wa_status === 'Terkirim' ? 'text-emerald-700' : 'text-rose-600 font-semibold'}">WA: ${item.wa_status}</span>${item.wa_status !== 'Terkirim' && item.no_wa ? `<a href="https://wa.me/${String(item.no_wa).replace(/\D/g,'').replace(/^0/,'62')}?text=${encodeURIComponent(`Presensi Bimbel NF: ${item.nama} (${item.kelas}) berstatus ${item.status} pada ${item.tanggal} pukul ${item.waktu}.`)}" target="_blank" rel="noopener" class="btn-anim px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold no-underline">Kirim Manual (wa.me)</a>` : ''}</div></div><span class="px-2.5 py-0.5 h-fit rounded-full text-[11px] font-bold ${item.status === 'HADIR' ? 'bg-emerald-100 text-emerald-700' : item.status === 'HADIR TERLAMBAT' ? 'bg-amber-100 text-amber-700' : item.status === 'TELAT MASUK' ? 'bg-orange-100 text-orange-700' : 'bg-sky-100 text-sky-700'}">${item.status}</span></div>`).join('') || '<p class="text-slate-400 text-center py-6">Belum ada aktivitas.</p>';
     }
+
     document.getElementById('searchLog').addEventListener('input', renderLog);
     document.getElementById('btnClearLog').addEventListener('click', () => { document.getElementById('searchLog').value = ''; renderLog(); });
     document.getElementById('filterTanggal').addEventListener('change', loadToday);
     document.getElementById('filterKelas').addEventListener('change', loadToday);
     document.getElementById('btnRefresh').addEventListener('click', loadToday);
-    document.getElementById('btnExportExcel').addEventListener('click', () => {
+    document.getElementById('btnExportExcel').addEventListener('click', function () {
       if (!cachedAtt.length) { showToast('Data Kosong', 'Tidak ada data untuk diekspor.'); return; }
-      const ws = XLSX.utils.json_to_sheet(cachedAtt.map(r => ({ Tanggal: r.tanggal, Waktu: r.waktu, 'Nomor NF': r.nomor_nf, Nama: r.nama, Kelas: r.kelas, Status: r.status, 'Status WA': r.wa_status, Keterangan: r.keterangan })));
-      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Rekap_Kehadiran'); XLSX.writeFile(wb, 'Rekap_Kehadiran_Scanner.xlsx');
-      showToast('Excel Diunduh', 'File .xlsx berhasil diekspor.');
+      const btn = this;
+      setBtnLoading(btn, true, 'Mengekspor Excel...');
+      setTimeout(() => {
+        try {
+          const ws = XLSX.utils.json_to_sheet(cachedAtt.map(r => ({ Tanggal: r.tanggal, Waktu: r.waktu, 'Nomor NF': r.nomor_nf, Nama: r.nama, Kelas: r.kelas, Status: r.status, 'Status WA': r.wa_status, Keterangan: r.keterangan })));
+          const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Rekap_Kehadiran'); XLSX.writeFile(wb, 'Rekap_Kehadiran_Scanner.xlsx');
+          showToast('Excel Diunduh', 'File .xlsx berhasil diekspor.');
+        } finally {
+          setBtnLoading(btn, false);
+        }
+      }, 150);
     });
+
     if (window.lucide) lucide.createIcons();
   </script>
 </body>
