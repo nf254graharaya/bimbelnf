@@ -61,8 +61,7 @@
       #reader video { min-height: 300px; }
       #readerWrap.scanner-full { padding: 6px; }
     }
-
-</style>
+  </style>
 </head>
 <body class="min-h-screen flex flex-col">
   <header class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 text-white shadow-md sticky top-0 z-30">
@@ -87,9 +86,9 @@
   <main class="max-w-6xl w-full mx-auto p-4 flex-1">
     <section id="pinGate" class="max-w-md mx-auto mt-2 p-4 sm:p-5 card fade-in">
       <div class="flex justify-center mb-2"><img src="assets/logo-nf-full.webp" alt="Logo Bimbel Nurul Fikri" class="h-9 w-auto object-contain rounded-md" onerror="this.style.display='none'" /></div>
-      <h2 class="font-bold text-slate-800 text-base mb-1">PIN Pengaman Scanner (6 Digit)</h2>
+      <h2 class="font-bold text-slate-800 text-base mb-1">Nomor Pegawai</h2>
       <form id="pinForm" class="space-y-2.5 mt-2">
-        <input id="pinInput" type="password" inputmode="numeric" minlength="6" maxlength="6" placeholder="Masukkan 6 digit PIN Scanner" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-center tracking-widest" required />
+        <input id="pinInput" type="password" inputmode="numeric" minlength="6" maxlength="6" placeholder="Masukkan NOPEG" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-center tracking-widest" required />
         <button id="btnPinSubmit" type="submit" class="btn-login-anim w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-2"><span>Buka Scanner QR</span></button>
       </form>
       <p id="pinErr" class="hidden text-xs text-rose-600 mt-2"></p>
@@ -175,452 +174,368 @@
     if (window.NF_CONFIG && window.NF_CONFIG.CPANEL_URL) document.getElementById('linkCpanel').href = window.NF_CONFIG.CPANEL_URL;
     else document.getElementById('linkCpanel').addEventListener('click', e => { e.preventDefault(); showToast('Info Pintasan', 'Isi CPANEL_URL di config.js terlebih dahulu.'); });
 
-    
-let scanner = null;
-let camActive = false;
-let isFull = false;
-let selectedStudent = null;
-let lastScan = '';
-let lastTime = 0;
-let cachedAtt = [];
-let isProcessingQr = false;
-let scanLock = false;
+    let scanner = null;
+    let camActive = false;
+    let isFull = false;
+    let selectedStudent = null;
+    let lastScan = '';
+    let lastTime = 0;
+    let cachedAtt = [];
+    let isProcessingQr = false;
+    let scanLock = false;
+    let resumeTimer = null;
+    let scanSeq = 0;
 
-// UNLOCK APLIKASI
-function unlockUI() {
-  document.getElementById('pinGate').classList.add('hidden');
-  document.getElementById('mainApp').classList.remove('hidden');
-  initApp();
-}
-
-if (sessionStorage.getItem('nf_pin_scanner') === '1') {
-  unlockUI();
-}
-
-// LOGIN PIN
-document.getElementById('pinForm').addEventListener('submit', async e => {
-  e.preventDefault();
-
-  const btn = document.getElementById('btnPinSubmit');
-  const orig = btn.innerHTML;
-
-  btn.disabled = true;
-  btn.innerHTML = 'Memverifikasi...';
-
-  try {
-    await NFApi.call('verifyPin', {
-      role: 'scanner',
-      pin: document.getElementById('pinInput').value
-    });
-
-    sessionStorage.setItem('nf_pin_scanner', '1');
-    unlockUI();
-
-  } catch (err) {
-    const el = document.getElementById('pinErr');
-    el.textContent = err.message;
-    el.classList.remove('hidden');
-
-    document.getElementById('pinInput').value = '';
-
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = orig;
-  }
-});
-
-// LOGOUT
-document.getElementById('btnLogout').addEventListener('click', async () => {
-  await stopCamera();
-
-  sessionStorage.removeItem('nf_pin_scanner');
-  location.reload();
-});
-
-// INISIALISASI
-async function initApp() {
-  detectCameras();
-
-  try {
-    const pub = await NFApi.call('getPublicLinks', {});
-
-    if (pub && pub.lokasi_nf) {
-      document.getElementById('hdrLokasi').textContent =
-        pub.lokasi_nf;
-    }
-  } catch (e) {}
-
-  try {
-    const hrs = await NFApi.call('getClassHours', {});
-
-    document.getElementById('filterKelas').innerHTML =
-      '<option value="">Semua Kelas</option>' +
-      hrs.map(h =>
-        `<option value="${h.kelas}">${h.kelas}</option>`
-      ).join('');
-
-  } catch (e) {}
-
-  loadToday();
-}
-
-// DETEKSI KAMERA
-async function detectCameras() {
-  try {
-    const devices = await Html5Qrcode.getCameras();
-    const sel = document.getElementById('selectCamera');
-
-    if (devices && devices.length) {
-      sel.innerHTML = devices.map((d, i) =>
-        `<option value="${d.id}">${d.label || 'Kamera ' + (i + 1)}</option>`
-      ).join('');
-
-      const back = devices.find(d =>
-        /back|rear|environment|belakang/i.test(d.label)
-      );
-
-      if (back) {
-        sel.value = back.id;
-      }
+    // UNLOCK APLIKASI
+    function unlockUI() {
+      document.getElementById('pinGate').classList.add('hidden');
+      document.getElementById('mainApp').classList.remove('hidden');
+      initApp();
     }
 
-  } catch (err) {
-    console.warn('Deteksi kamera:', err);
-  }
-}
-
-// AKTIFKAN KAMERA
-document.getElementById('btnToggleCam').addEventListener('click', async () => {
-  if (camActive) {
-    await stopCamera();
-    return;
-  }
-
-  const btn = document.getElementById('btnToggleCam');
-  const camId = document.getElementById('selectCamera').value;
-
-  btn.disabled = true;
-  btn.textContent = 'Menyiapkan Kamera...';
-
-  try {
-    scanner = new Html5Qrcode('reader', {
-      formatsToSupport: [
-        Html5QrcodeSupportedFormats.QR_CODE
-      ],
-      verbose: false
-    });
-
-    // Prioritaskan kamera belakang
-    const cameraConfig = camId
-      ? camId
-      : { facingMode: 'environment' };
-
-    const config = {
-      fps: 15,
-
-      qrbox: (width, height) => {
-        const size = Math.min(
-          320,
-          Math.floor(Math.min(width, height) * 0.80)
-        );
-
-        return {
-          width: size,
-          height: size
-        };
-      },
-
-      aspectRatio: 1.0,
-      disableFlip: false
-    };
-
-    await scanner.start(
-      cameraConfig,
-      config,
-      qrText => processQr(qrText),
-      () => {}
-    );
-
-    camActive = true;
-    scanLock = false;
-
-    // Coba aktifkan autofocus
-    try {
-      await scanner.applyVideoConstraints({
-        focusMode: 'continuous'
-      });
-    } catch (focusError) {
-      console.log(
-        'Autofocus tidak didukung perangkat:',
-        focusError
-      );
+    if (sessionStorage.getItem('nf_pin_scanner') === '1') {
+      unlockUI();
     }
 
-    btn.textContent = 'Matikan Kamera';
+    // LOGIN PIN
+    document.getElementById('pinForm').addEventListener('submit', async e => {
+      e.preventDefault();
 
-    await detectCameras();
+      const btn = document.getElementById('btnPinSubmit');
+      const orig = btn.innerHTML;
 
-    showToast(
-      'Kamera Aktif',
-      'Kamera belakang dan autofocus siap. Arahkan QR siswa.'
-    );
+      btn.disabled = true;
+      btn.innerHTML = 'Memverifikasi...';
 
-  } catch (err) {
-    camActive = false;
-    btn.textContent = 'Aktifkan Kamera';
-
-    showToast(
-      'Kamera Gagal Dibuka',
-      err.message || 'Periksa izin kamera pada browser.'
-    );
-
-    if (scanner) {
       try {
-        await scanner.clear();
+        await NFApi.call('verifyPin', {
+          role: 'scanner',
+          pin: document.getElementById('pinInput').value
+        });
+
+        sessionStorage.setItem('nf_pin_scanner', '1');
+        unlockUI();
+
+      } catch (err) {
+        const el = document.getElementById('pinErr');
+        el.textContent = err.message;
+        el.classList.remove('hidden');
+
+        document.getElementById('pinInput').value = '';
+
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = orig;
+      }
+    });
+
+    // LOGOUT
+    document.getElementById('btnLogout').addEventListener('click', async () => {
+      await stopCamera();
+
+      sessionStorage.removeItem('nf_pin_scanner');
+      location.reload();
+    });
+
+    // INISIALISASI
+    async function initApp() {
+      detectCameras();
+
+      try {
+        const pub = await NFApi.call('getPublicLinks', {});
+
+        if (pub && pub.lokasi_nf) {
+          document.getElementById('hdrLokasi').textContent =
+            pub.lokasi_nf;
+        }
       } catch (e) {}
 
-      scanner = null;
+      try {
+        const hrs = await NFApi.call('getClassHours', {});
+
+        document.getElementById('filterKelas').innerHTML =
+          '<option value="">Semua Kelas</option>' +
+          hrs.map(h =>
+            `<option value="${h.kelas}">${h.kelas}</option>`
+          ).join('');
+
+      } catch (e) {}
+
+      loadToday();
     }
 
-  } finally {
-    btn.disabled = false;
-  }
-});
+    // DETEKSI KAMERA
+    async function detectCameras() {
+      try {
+        const devices = await Html5Qrcode.getCameras();
+        const sel = document.getElementById('selectCamera');
+        const prev = sel.value;
 
+        if (devices && devices.length) {
+          sel.innerHTML = devices.map((d, i) =>
+            `<option value="${d.id}">${d.label || 'Kamera ' + (i + 1)}</option>`
+          ).join('');
 
-// MATIKAN KAMERA
-async function stopCamera() {
-  const btn = document.getElementById('btnToggleCam');
+          const back = devices.find(d =>
+            /back|rear|environment|belakang/i.test(d.label)
+          );
 
-  try {
-    if (scanner) {
-      if (camActive) {
-        await scanner.stop();
+          if (prev && devices.some(d => d.id === prev)) {
+            sel.value = prev;
+          } else if (back) {
+            sel.value = back.id;
+          }
+        }
+      } catch (err) {
+        console.warn('Deteksi kamera:', err);
       }
-
-      await scanner.clear();
-    }
-  } catch (err) {
-    console.warn('Stop kamera:', err);
-  }
-
-  scanner = null;
-  camActive = false;
-
-  btn.textContent = 'Aktifkan Kamera';
-  btn.disabled = false;
-
-  toggleFull(false);
-}
-
-// FULL SCANNER
-function toggleFull(on) {
-  isFull = on;
-
-  const wrap = document.getElementById('readerWrap');
-  const reader = document.getElementById('reader');
-  const exitBtn = document.getElementById('btnExitFull');
-
-  if (on) {
-    wrap.classList.add('scanner-full');
-    exitBtn.classList.remove('hidden');
-
-    if (wrap.requestFullscreen) {
-      wrap.requestFullscreen().catch(() => {});
     }
 
-  } else {
-    wrap.classList.remove('scanner-full');
-    exitBtn.classList.add('hidden');
+    async function startCamera() {
+      const btn = document.getElementById('btnToggleCam');
+      const camId = document.getElementById('selectCamera').value;
 
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    }
-  }
-}
+      btn.disabled = true;
+      btn.textContent = 'Menyiapkan Kamera...';
 
-document.getElementById('btnFullCam').addEventListener('click', () => {
-  toggleFull(true);
-});
+      try {
+        scanner = new Html5Qrcode('reader', {
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+          verbose: false
+        });
 
-document.getElementById('btnExitFull').addEventListener('click', () => {
-  toggleFull(false);
-});
+        const cameraConfig = camId ? camId : { facingMode: 'environment' };
+        const config = {
+          fps: 25,
+          qrbox: (width, height) => {
+            const size = Math.min(320, Math.floor(Math.min(width, height) * 0.80));
+            return { width: size, height: size };
+          },
+          aspectRatio: 1.0,
+          disableFlip: false
+        };
 
-document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && isFull) {
-    isFull = false;
-    document.getElementById('readerWrap').classList.remove('scanner-full');
-    document.getElementById('btnExitFull').classList.add('hidden');
-  }
-});
+        await scanner.start(cameraConfig, config, qrText => processQr(qrText), () => {});
 
+        camActive = true;
+        scanLock = false;
+        isProcessingQr = false;
 
-// BUNYI SCAN - DUA KALI BEEP
-function beep() {
-  try {
-    const AudioContext =
-      window.AudioContext || window.webkitAudioContext;
+        try {
+          await scanner.applyVideoConstraints({ focusMode: 'continuous' });
+        } catch (_) {}
 
-    const audio = new AudioContext();
-
-    if (audio.state === 'suspended') {
-      audio.resume();
-    }
-
-    const beepSound = (frequency, startTime, duration) => {
-      const oscillator = audio.createOscillator();
-      const gain = audio.createGain();
-
-      oscillator.type = 'sine';
-      oscillator.frequency.value = frequency;
-
-      gain.gain.setValueAtTime(0.35, startTime);
-      gain.gain.exponentialRampToValueAtTime(
-        0.001,
-        startTime + duration
-      );
-
-      oscillator.connect(gain);
-      gain.connect(audio.destination);
-
-      oscillator.start(startTime);
-      oscillator.stop(startTime + duration);
-    };
-
-    const now = audio.currentTime;
-
-    // Beep pertama
-    beepSound(1200, now, 0.12);
-
-    // Beep kedua
-    beepSound(1500, now + 0.20, 0.12);
-
-    // Tutup AudioContext setelah bunyi selesai
-    setTimeout(() => {
-      audio.close();
-    }, 500);
-
-  } catch (error) {
-    console.warn('Audio beep tidak tersedia:', error);
-  }
-}
-
-// PROSES QR
-async function processQr(qrText) {
-
-  // Kunci scanner agar QR tidak diproses berulang
-  if (isProcessingQr || scanLock) return;
-
-  const now = Date.now();
-
-  if (qrText === lastScan && now - lastTime < 3000) {
-    return;
-  }
-
-  isProcessingQr = true;
-  scanLock = true;
-
-  lastScan = qrText;
-  lastTime = now;
-
-  const box = document.getElementById('scanAlert');
-
-  try {
-    // Hentikan sementara pembacaan QR
-    if (scanner && camActive) {
-      await scanner.pause(true);
+        btn.textContent = 'Matikan Kamera';
+        await detectCameras();
+      } catch (err) {
+        camActive = false;
+        btn.textContent = 'Aktifkan Kamera';
+        showToast('Kamera Gagal Dibuka', err.message || 'Periksa izin kamera pada browser.');
+        if (scanner) {
+          try { await scanner.clear(); } catch (e) {}
+          scanner = null;
+        }
+      } finally {
+        btn.disabled = false;
+      }
     }
 
-    const res = await NFApi.call('scanAttendance', {
-      qr: qrText
+    // AKTIFKAN / MATIKAN KAMERA
+    document.getElementById('btnToggleCam').addEventListener('click', async () => {
+      if (camActive) {
+        await stopCamera();
+        return;
+      }
+      await startCamera();
     });
 
-    beep();
+    // PINDAH KAMERA OTOMATIS TANPA MATIKAN MANUAL
+    document.getElementById('selectCamera').addEventListener('change', async () => {
+      if (camActive) {
+        await stopCamera(true);
+        await startCamera();
+      }
+    });
 
-    box.className =
-      'mt-3 p-3.5 rounded-xl text-sm fade-in ' +
-      (res.duplicate
-        ? 'bg-amber-50 border border-amber-200 text-amber-900'
-        : 'bg-emerald-50 border border-emerald-200 text-emerald-900');
+    // MATIKAN KAMERA
+    async function stopCamera(keepFull = false) {
+      const btn = document.getElementById('btnToggleCam');
+      clearTimeout(resumeTimer);
 
-    const waFallback =
-      res.wa_manual_url ||
-      (res.student && res.student.no_wa
-        ? `https://wa.me/${String(res.student.no_wa)
-            .replace(/\D/g, '')
-            .replace(/^0/, '62')}?text=${encodeURIComponent(
-              `Presensi Bimbel NF: ${res.student.nama} (${res.student.kelas}) berstatus ${res.status} pada ${res.tanggal} pukul ${res.waktu}.`
-            )}`
-        : '');
-
-    box.innerHTML = `
-      <div class="font-bold">
-        ${res.duplicate
-          ? 'Sudah Presensi (' + res.status + ')'
-          : res.status}
-      </div>
-
-      <div>
-        ${res.student.nama}
-        (${res.student.nomor_nf} • ${res.student.kelas})
-      </div>
-
-      <div class="text-xs mt-1.5 flex flex-wrap items-center gap-2">
-        <span>
-          WA:
-          <strong class="${res.wa_status === 'Terkirim'
-            ? 'text-emerald-700'
-            : 'text-rose-700'}">
-            ${res.wa_status}
-          </strong>
-        </span>
-
-        ${waFallback ? `
-          <a href="${waFallback}"
-            target="_blank"
-            rel="noopener"
-            class="inline-flex px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold no-underline">
-            Kirim Manual (wa.me)
-          </a>
-        ` : ''}
-      </div>
-    `;
-
-    box.classList.remove('hidden');
-
-    loadToday();
-
-    showToast(
-      res.duplicate ? 'Sudah Presensi' : 'Presensi Tercatat',
-      `${res.student.nama} (${res.status})`
-    );
-
-  } catch (err) {
-    box.className =
-      'mt-3 p-3.5 rounded-xl text-sm bg-rose-50 border text-rose-800';
-
-    box.textContent = err.message;
-    box.classList.remove('hidden');
-
-  } finally {
-
-    // Beri jeda 1,8 detik sebelum scanner aktif kembali
-    setTimeout(async () => {
-      isProcessingQr = false;
-      scanLock = false;
-
-      if (scanner && camActive) {
-        try {
-          await scanner.resume();
-        } catch (err) {
-          console.warn('Scanner gagal dilanjutkan:', err);
+      try {
+        if (scanner) {
+          if (camActive) await scanner.stop();
+          await scanner.clear();
         }
+      } catch (err) {
+        console.warn('Stop kamera:', err);
       }
 
-    }, 1800);
-  }
-}
+      scanner = null;
+      camActive = false;
+      scanLock = false;
+      isProcessingQr = false;
+
+      btn.textContent = 'Aktifkan Kamera';
+      btn.disabled = false;
+
+      if (!keepFull) toggleFull(false);
+    }
+
+    // LANJUTKAN SCANNER INSTAN SAAT PAUSE
+    async function resumeScannerNow() {
+      clearTimeout(resumeTimer);
+      isProcessingQr = false;
+      scanLock = false;
+      if (scanner && camActive) {
+        try { await scanner.resume(); } catch (_) {}
+      }
+    }
+
+    document.getElementById('readerWrap').addEventListener('click', e => {
+      if (e.target.closest('#btnExitFull')) return;
+      if (camActive && (scanLock || isProcessingQr)) {
+        resumeScannerNow();
+        showToast('Scanner Siap', 'Silakan arahkan ke QR berikutnya.');
+      }
+    });
+
+    // FULL SCANNER
+    function toggleFull(on) {
+      isFull = on;
+
+      const wrap = document.getElementById('readerWrap');
+      const exitBtn = document.getElementById('btnExitFull');
+
+      if (on) {
+        wrap.classList.add('scanner-full');
+        exitBtn.classList.remove('hidden');
+        if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
+      } else {
+        wrap.classList.remove('scanner-full');
+        exitBtn.classList.add('hidden');
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    document.getElementById('btnFullCam').addEventListener('click', () => toggleFull(true));
+    document.getElementById('btnExitFull').addEventListener('click', () => toggleFull(false));
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && isFull) {
+        isFull = false;
+        document.getElementById('readerWrap').classList.remove('scanner-full');
+        document.getElementById('btnExitFull').classList.add('hidden');
+      }
+    });
+
+    // BUNYI SCAN - 1 KALI BEEP
+    function beep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const audio = new AudioCtx();
+        if (audio.state === 'suspended') audio.resume();
+
+        const oscillator = audio.createOscillator();
+        const gain = audio.createGain();
+        const now = audio.currentTime;
+
+        oscillator.type = 'sine';
+        oscillator.frequency.value = 1350;
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+        oscillator.connect(gain);
+        gain.connect(audio.destination);
+        oscillator.start(now);
+        oscillator.stop(now + 0.12);
+
+        setTimeout(() => audio.close(), 250);
+      } catch (error) {
+        console.warn('Audio beep tidak tersedia:', error);
+      }
+    }
+
+    // PROSES QR
+    async function processQr(qrText) {
+      if (isProcessingQr || scanLock) return;
+
+      const now = Date.now();
+      if (qrText === lastScan && now - lastTime < 1200) return;
+
+      const mySeq = ++scanSeq;
+      isProcessingQr = true;
+      scanLock = true;
+      lastScan = qrText;
+      lastTime = now;
+
+      const box = document.getElementById('scanAlert');
+
+      try {
+        if (scanner && camActive) {
+          await scanner.pause(true);
+        }
+
+        const res = await NFApi.call('scanAttendance', { qr: qrText });
+        beep();
+
+        box.className =
+          'mt-3 p-3.5 rounded-xl text-sm fade-in ' +
+          (res.duplicate
+            ? 'bg-amber-50 border border-amber-200 text-amber-900'
+            : 'bg-emerald-50 border border-emerald-200 text-emerald-900');
+
+        const waFallback =
+          res.wa_manual_url ||
+          (res.student && res.student.no_wa
+            ? `https://wa.me/${String(res.student.no_wa)
+                .replace(/\D/g, '')
+                .replace(/^0/, '62')}?text=${encodeURIComponent(
+                  `Presensi Bimbel NF: ${res.student.nama} (${res.student.kelas}) berstatus ${res.status} pada ${res.tanggal} pukul ${res.waktu}.`
+                )}`
+            : '');
+
+        box.innerHTML = `
+          <div class="font-bold">
+            ${res.duplicate ? 'Sudah Presensi (' + res.status + ')' : res.status}
+          </div>
+          <div>
+            ${res.student.nama} (${res.student.nomor_nf} • ${res.student.kelas})
+          </div>
+          <div class="text-xs mt-1.5 flex flex-wrap items-center gap-2">
+            <span>
+              WA:
+              <strong class="${res.wa_status === 'Terkirim' ? 'text-emerald-700' : 'text-rose-700'}">
+                ${res.wa_status}
+              </strong>
+            </span>
+            ${waFallback ? `
+              <a href="${waFallback}" target="_blank" rel="noopener"
+                class="inline-flex px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold no-underline">
+                Kirim Manual (wa.me)
+              </a>
+            ` : ''}
+          </div>
+        `;
+
+        box.classList.remove('hidden');
+        loadToday();
+
+        showToast(
+          res.duplicate ? 'Sudah Presensi' : 'Presensi Tercatat',
+          `${res.student.nama} (${res.status})`
+        );
+      } catch (err) {
+        box.className = 'mt-3 p-3.5 rounded-xl text-sm bg-rose-50 border text-rose-800';
+        box.textContent = err.message;
+        box.classList.remove('hidden');
+      } finally {
+        if (mySeq === scanSeq) {
+          clearTimeout(resumeTimer);
+          resumeTimer = setTimeout(resumeScannerNow, 600);
+        }
+      }
+    }
 
     const searchEl = document.getElementById('liveSearch'), resEl = document.getElementById('liveResults'), btnClrLive = document.getElementById('btnClearLive');
     searchEl.addEventListener('input', async () => {
@@ -661,7 +576,7 @@ async function processQr(qrText) {
       document.getElementById('btnClearLog').classList.toggle('hidden', !q);
       const list = cachedAtt.filter(x => !q || x.nama.toLowerCase().includes(q) || x.nomor_nf.toLowerCase().includes(q));
       document.getElementById('badgeCountToday').textContent = `${list.length} Data`;
-      document.getElementById('todayList').innerHTML = list.slice(0, 50).map(item => `<div class="p-3 rounded-xl bg-slate-50 border flex justify-between gap-2"><div><div class="font-semibold text-slate-800">${item.nama}</div><div class="text-xs text-slate-500">${item.nomor_nf} • ${item.kelas} • ${item.tanggal} ${item.waktu}</div><div class="text-[11px] flex flex-wrap items-center gap-2 mt-0.5"><span class="${item.wa_status === 'Terkirim' ? 'text-emerald-700' : 'text-rose-600 font-semibold'}">WA: ${item.wa_status}</span>${item.wa_status !== 'Terkirim' && item.no_wa ? `<a href="https://wa.me/${String(item.no_wa).replace(/\D/g,'').replace(/^0/,'62')}?text=${encodeURIComponent(`Presensi Bimbel NF: ${item.nama} (${item.kelas}) berstatus ${item.status} pada ${item.tanggal} pukul ${item.waktu}.`)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold no-underline">Kirim Manual (wa.me)</a>` : ''}</div></div><span class="px-2.5 py-0.5 h-fit rounded-full text-[11px] font-bold ${item.status === 'HADIR' ? 'bg-emerald-100 text-emerald-700' : item.status === 'TERLAMBAT' ? 'bg-amber-100 text-amber-700' : item.status === 'TELAT MASUK' ? 'bg-orange-100 text-orange-700' : 'bg-sky-100 text-sky-700'}">${item.status}</span></div>`).join('') || '<p class="text-slate-400 text-center py-6">Belum ada aktivitas.</p>';
+      document.getElementById('todayList').innerHTML = list.slice(0, 50).map(item => `<div class="p-3 rounded-xl bg-slate-50 border flex justify-between gap-2"><div><div class="font-semibold text-slate-800">${item.nama}</div><div class="text-xs text-slate-500">${item.nomor_nf} • ${item.kelas} • ${item.tanggal} ${item.waktu}</div><div class="text-[11px] flex flex-wrap items-center gap-2 mt-0.5"><span class="${item.wa_status === 'Terkirim' ? 'text-emerald-700' : 'text-rose-600 font-semibold'}">WA: ${item.wa_status}</span>${item.wa_status !== 'Terkirim' && item.no_wa ? `<a href="https://wa.me/${String(item.no_wa).replace(/\D/g,'').replace(/^0/,'62')}?text=${encodeURIComponent(`Presensi Bimbel NF: ${item.nama} (${item.kelas}) berstatus ${item.status} pada ${item.tanggal} pukul ${item.waktu}.`)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold no-underline">Kirim Manual (wa.me)</a>` : ''}</div></div><span class="px-2.5 py-0.5 h-fit rounded-full text-[11px] font-bold ${item.status === 'HADIR' ? 'bg-emerald-100 text-emerald-700' : item.status === 'HADIR TERLAMBAT' ? 'bg-amber-100 text-amber-700' : item.status === 'TELAT MASUK' ? 'bg-orange-100 text-orange-700' : 'bg-sky-100 text-sky-700'}">${item.status}</span></div>`).join('') || '<p class="text-slate-400 text-center py-6">Belum ada aktivitas.</p>';
     }
     document.getElementById('searchLog').addEventListener('input', renderLog);
     document.getElementById('btnClearLog').addEventListener('click', () => { document.getElementById('searchLog').value = ''; renderLog(); });
